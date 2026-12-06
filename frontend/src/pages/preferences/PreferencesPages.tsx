@@ -8,6 +8,7 @@ import { dashboardPanel } from '../../components/shared/DashboardView'
 import { transactionButton } from '../../components/shared/TransactionView'
 import { useResource } from '../../hooks/useResource'
 import { getFarmerPreferences, getShopPreferences, saveShopPreferences } from '../../services/preferencesService'
+import { ChangePasswordPanel } from './ChangePasswordPanel'
 
 export function FarmerSettingsPage() {
   const { t, saveFarmerAlerts } = useI18n()
@@ -28,6 +29,7 @@ export function FarmerSettingsPage() {
         </div>
       </SettingsForm>
     )}
+    <ChangePasswordPanel />
   </div>
 }
 
@@ -48,6 +50,7 @@ export function ShopSettingsPage() {
         <Toggle name="gstAutoPrint" label={t("Automatic GST Invoice Generation")} active={settings.gstAutoPrint} note={t("GST invoice generation requires verified tax information.")} />
       </SettingsForm>
     )}
+    <ChangePasswordPanel />
   </div>
 }
 

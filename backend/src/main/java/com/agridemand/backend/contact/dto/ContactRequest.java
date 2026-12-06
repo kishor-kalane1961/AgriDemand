@@ -10,5 +10,6 @@ public record ContactRequest(
         @NotBlank @Email @Size(max = 150) String email,
         @NotBlank @Pattern(regexp = "Farmer|Shop Owner|FPO / Govt|Distributor") String role,
         @NotBlank @Size(max = 160) String subject,
-        @NotBlank @Size(max = 3000) String message) {
+        @NotBlank @Size(max = 3000) String message,
+        @Pattern(regexp = "en|mr") String language) {
 }

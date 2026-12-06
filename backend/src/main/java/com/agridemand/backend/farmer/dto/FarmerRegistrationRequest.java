@@ -59,4 +59,7 @@ public class FarmerRegistrationRequest {
 
     @Size(max = 100)
     private String soilClassification;
+
+    @Pattern(regexp = "en|mr")
+    private String language;
 }

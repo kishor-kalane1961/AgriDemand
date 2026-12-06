@@ -8,7 +8,7 @@ import { FormError, FormField, FormGroup, PublicForm, SubmitButton } from '../..
 import { registerShop } from '../../services/authService'
 
 export function ShopRegistration() {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const { pending, run } = useSubmission()
   const [error, setError] = useState('')
   const [submitted, setSubmitted] = useState<{ shopName: string; message: string } | null>(null)
@@ -29,7 +29,7 @@ export function ShopRegistration() {
       setError('')
       try {
         const message = await registerShop({
-          fullName: read('fullName'), shopName, email: read('email'), mobileNumber: read('mobileNumber'), password, confirmPassword,
+          fullName: read('fullName'), shopName, email: read('email'), mobileNumber: read('mobileNumber'), password, confirmPassword, language,
           shopAddress: read('shopAddress'), city: read('city'), district: read('district'), state: read('state'),
           dealerLicenseNumber: read('dealerLicenseNumber'), gstin: read('gstin').toUpperCase() || undefined,
         })

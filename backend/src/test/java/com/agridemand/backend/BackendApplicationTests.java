@@ -1,5 +1,6 @@
 package com.agridemand.backend;
 
+import com.agridemand.backend.mail.EmailService;
 import com.agridemand.backend.user.dto.LoginResponse;
 import com.agridemand.backend.user.entity.User;
 import com.agridemand.backend.user.enums.Role;
@@ -7,15 +8,27 @@ import com.agridemand.backend.user.repository.UserRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import jakarta.mail.MessagingException;
+import jakarta.mail.Session;
+import jakarta.mail.SendFailedException;
+import jakarta.mail.internet.InternetAddress;
+import jakarta.mail.internet.MimeMessage;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mail.MailSendException;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -26,12 +39,21 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Base64;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.function.Predicate;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.when;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @EnabledIfEnvironmentVariable(named = "AGRIDEMAND_TEST_DB_URL", matches = BackendApplicationTests.TEST_DATABASE_URL)
@@ -56,6 +78,13 @@ class BackendApplicationTests {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @MockitoBean
+    private JavaMailSender mailSender;
+
+    private final ConcurrentLinkedQueue<Mail> sent = new ConcurrentLinkedQueue<>();
+    private final ConcurrentLinkedQueue<String> deliveryFailures = new ConcurrentLinkedQueue<>();
+    private volatile String failingRecipient;
+
     private final HttpClient client = HttpClient.newHttpClient();
     private final ObjectMapper json = new ObjectMapper();
 
@@ -72,7 +101,285 @@ class BackendApplicationTests {
         registry.add("jwt.secret", () -> Base64.getEncoder().encodeToString(SIGNING_KEY));
         registry.add("jwt.expiration", () -> "900000");
         registry.add("app.cors.allowed-origins", () -> TEST_ORIGIN);
+        registry.add("app.mail.enabled", () -> true);
     }
+
+    @BeforeEach
+    void captureMail() {
+        when(mailSender.createMimeMessage()).thenAnswer(ignored -> new MimeMessage(Session.getInstance(new Properties())));
+        doAnswer(call -> {
+            MimeMessage message = call.getArgument(0);
+            message.saveChanges();
+            String to = ((InternetAddress) message.getAllRecipients()[0]).getAddress();
+            if (to.equals(failingRecipient)) {
+                deliveryFailures.add(to);
+                var transport = new MessagingException("Simulated transport failure");
+                transport.setNextException(new SendFailedException("550 5.1.1 Private recipient " + to));
+                throw new MailSendException(Map.of(message, transport));
+            }
+            sent.add(new Mail(to, message.getSubject(), message.getContent().toString(),
+                    ((InternetAddress) message.getFrom()[0]).getAddress(),
+                    ((InternetAddress) message.getReplyTo()[0]).getAddress()));
+            return null;
+        }).when(mailSender).send(any(MimeMessage.class));
+    }
+
+    @Test
+    void sendsLocalizedWelcomeMailOnceForFarmerAndExplainsPendingShopVerification() throws Exception {
+        String farmer = newEmail();
+        var registration = new HashMap<>(farmerRegistration(farmer));
+        registration.put("language", "mr");
+        assertEquals(201, post("/api/auth/farmer/register", registration).statusCode());
+        Mail welcome = awaitMail(message -> farmer.equals(message.to()));
+        assertEquals(EmailService.ADDRESS, welcome.from());
+        assertTrue(welcome.html().contains("शेतकरी"));
+        assertTrue(welcome.html().contains("/login"));
+        assertFalse(welcome.html().contains(PASSWORD));
+        assertEquals(409, post("/api/auth/farmer/register", registration).statusCode());
+        assertEquals(1, sent.stream().filter(message -> farmer.equals(message.to())).count());
+
+        String shop = createShop("Welcome test shop");
+        Mail shopWelcome = awaitMail(message -> shop.equals(message.to()));
+        assertTrue(shopWelcome.html().contains("Shop Owner"));
+        assertTrue(shopWelcome.html().contains("verification is pending"));
+        assertFalse(shopWelcome.html().contains(PASSWORD));
+    }
+
+    @Test
+    void deliversContactAndAcknowledgementAndRestrictsSupportManagementToAdmins() throws Exception {
+        String sender = newEmail();
+        String subject = "Support " + UUID.randomUUID();
+        assertEquals(201, post("/api/contact", Map.of("name", "Support Sender", "email", sender, "role", "Farmer",
+                "subject", subject, "message", "<b>Example support note</b>", "language", "mr")).statusCode());
+        Mail notification = awaitMail(message -> EmailService.ADDRESS.equals(message.to()) && message.html().contains(subject));
+        assertEquals(EmailService.ADDRESS, notification.from());
+        assertEquals(sender, notification.replyTo());
+        assertTrue(notification.html().contains("&lt;b&gt;Example support note&lt;/b&gt;"));
+        assertTrue(notification.html().contains("Submitted"));
+        assertTrue(awaitMail(message -> sender.equals(message.to())).html().contains("सहाय्य संदेश"));
+
+        var admin = login(createAccount(Role.ADMIN, true).getEmail());
+        var farmer = login(createAccount(Role.FARMER, true).getEmail());
+        var shop = login(createAccount(Role.SHOP_OWNER, true).getEmail());
+        String path = "/api/admin/support-messages";
+        assertEquals(401, get(path, null).statusCode());
+        assertEquals(403, get(path, farmer.getToken()).statusCode());
+        assertEquals(403, get(path, shop.getToken()).statusCode());
+        String query = "?q=" + java.net.URLEncoder.encode(subject, java.nio.charset.StandardCharsets.UTF_8);
+        var items = json.readTree(get(path + query + "&status=PENDING", admin.getToken()).body()).path("items");
+        assertEquals(1, items.size());
+        long id = items.get(0).path("id").asLong();
+        String detail = path + "/" + id;
+        assertEquals("<b>Example support note</b>", json.readTree(get(detail, admin.getToken()).body()).path("message").asText());
+        assertEquals(403, send("POST", detail + "/replies", farmer.getToken(), Map.of("body", "Denied")).statusCode());
+        assertEquals(403, send("PATCH", detail + "/status", shop.getToken(), Map.of("status", "RESOLVED")).statusCode());
+        assertEquals(201, send("POST", detail + "/replies", admin.getToken(), Map.of("body", "First reply")).statusCode());
+        awaitMail(message -> sender.equals(message.to()) && message.html().contains("First reply"));
+        awaitCondition(() -> jdbc.queryForObject(
+                "select count(*) from contact_replies where message_id=? and delivery='SENT' and delivery_updated_at is not null",
+                Long.class, id) == 1);
+        failingRecipient = sender;
+        assertEquals(201, send("POST", detail + "/replies", admin.getToken(), Map.of("body", "Second reply")).statusCode());
+        awaitCondition(() -> jdbc.queryForObject(
+                "select count(*) from contact_replies where message_id=? and delivery='FAILED'", Long.class, id) == 1);
+        var resolved = send("PATCH", detail + "/status", admin.getToken(), Map.of("status", "RESOLVED"));
+        assertEquals(200, resolved.statusCode());
+        var saved = json.readTree(resolved.body());
+        assertEquals("RESOLVED", saved.path("summary").path("status").asText());
+        assertFalse(saved.path("summary").path("statusUpdatedAt").isNull());
+        assertEquals(2, saved.path("replies").size());
+        assertEquals(admin.getEmail(), saved.path("replies").get(0).path("authorEmail").asText());
+        assertEquals(0, json.readTree(get(path + query + "&status=PENDING", admin.getToken()).body()).path("items").size());
+        assertEquals(1, json.readTree(get(path + query + "&status=RESOLVED", admin.getToken()).body()).path("items").size());
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void keepsSuccessfulRegistrationWhenSmtpFails(CapturedOutput output) throws Exception {
+        String email = newEmail();
+        failingRecipient = email;
+        assertEquals(201, post("/api/auth/farmer/register", farmerRegistration(email)).statusCode());
+        awaitCondition(() -> deliveryFailures.contains(email));
+        awaitCondition(() -> output.getAll().contains("smtp=[550/5.1.1]"));
+        assertTrue(output.getAll().contains("SendFailedException"));
+        assertFalse(output.getAll().contains("Private recipient"));
+        assertFalse(output.getAll().contains(email));
+        assertEquals(email, login(email).getEmail());
+        assertTrue(userRepository.existsByEmail(email));
+    }
+
+    @Test
+    void verifiesAndResetsOnceEvenWhenRequestsRaceAndRevokesOldCredentials() throws Exception {
+        var user = createAccount(Role.FARMER, true);
+        String email = user.getEmail();
+        String oldJwt = login(email).getToken();
+        String replacement = newPassword();
+        String prefix = "/api/auth/";
+        assertEquals(400, post(prefix + "reset-password", resetBody(email, "a".repeat(43), replacement)).statusCode());
+        var missing = post(prefix + "forgot-password", Map.of("email", newEmail()));
+        var request = post(prefix + "forgot-password", Map.of("email", email, "language", "mr"));
+        assertEquals(202, request.statusCode());
+        assertEquals(missing.statusCode(), request.statusCode());
+        assertEquals(missing.body(), request.body());
+        Mail otpMail = awaitMail(message -> email.equals(message.to()) && message.subject().contains("पडताळणी"));
+        String code = codeFrom(otpMail);
+        assertFalse(jdbc.queryForObject("select otp_hash from password_recovery where user_id=?",
+                String.class, user.getId()).equals(code));
+        assertEquals(400, post(prefix + "verify-otp", Map.of("email", email, "otp", wrongCode(code))).statusCode());
+
+        var verified = parallelPosts(prefix + "verify-otp", Map.of("email", email, "otp", code));
+        assertEquals(List.of(200, 400), verified.stream().map(HttpResponse::statusCode).sorted().toList());
+        var winner = verified.stream().filter(response -> response.statusCode() == 200).findFirst().orElseThrow();
+        assertTrue(winner.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
+        String token = json.readTree(winner.body()).path("resetToken").asText();
+        assertTrue(token.length() == 43);
+        assertFalse(jdbc.queryForObject("select reset_hash from password_recovery where user_id=?",
+                String.class, user.getId()).equals(token));
+
+        var resets = parallelPosts(prefix + "reset-password", resetBody(email, token, replacement));
+        assertEquals(List.of(204, 400), resets.stream().map(HttpResponse::statusCode).sorted().toList());
+        assertEquals(401, get(prefix + "session", oldJwt).statusCode());
+        assertEquals(401, post(prefix + "login", Map.of("email", email, "password", PASSWORD)).statusCode());
+        assertEquals(200, post(prefix + "login", Map.of("email", email, "password", replacement)).statusCode());
+        assertFalse(awaitMail(message -> email.equals(message.to()) && message.subject().contains("was reset")).html().contains(replacement));
+    }
+
+    @Test
+    void enforcesCooldownReplacementExpiryAttemptsAndEmailAndIpLimits() throws Exception {
+        var user = createAccount(Role.FARMER, true);
+        String email = user.getEmail();
+        var body = Map.of("email", email);
+        String prefix = "/api/auth/";
+        assertEquals(202, post(prefix + "forgot-password", body).statusCode());
+        String first = nthCode(email, 1);
+        String firstHash = jdbc.queryForObject("select otp_hash from password_recovery where user_id=?", String.class, user.getId());
+        assertEquals(202, post(prefix + "resend-otp", body).statusCode());
+        assertTrue(firstHash.equals(jdbc.queryForObject("select otp_hash from password_recovery where user_id=?", String.class, user.getId())));
+
+        allowResend(user.getId());
+        assertEquals(202, post(prefix + "resend-otp", body).statusCode());
+        String second = nthCode(email, 2);
+        assertTrue(!first.equals(second));
+        assertEquals(400, post(prefix + "verify-otp", Map.of("email", email, "otp", first)).statusCode());
+        jdbc.update("update password_recovery set otp_expires_at='2000-01-01' where user_id=?", user.getId());
+        assertEquals(400, post(prefix + "verify-otp", Map.of("email", email, "otp", second)).statusCode());
+
+        allowResend(user.getId());
+        assertEquals(202, post(prefix + "resend-otp", body).statusCode());
+        String third = nthCode(email, 3);
+        for (int attempt = 0; attempt < 5; attempt++) {
+            assertEquals(400, post(prefix + "verify-otp", Map.of("email", email, "otp", wrongCode(third))).statusCode());
+        }
+        assertEquals(400, post(prefix + "verify-otp", Map.of("email", email, "otp", third)).statusCode());
+
+        allowResend(user.getId());
+        assertEquals(202, post(prefix + "resend-otp", body).statusCode());
+        var grant = post(prefix + "verify-otp", Map.of("email", email, "otp", nthCode(email, 4)));
+        assertEquals(200, grant.statusCode());
+        jdbc.update("update password_recovery set reset_expires_at='2000-01-01' where user_id=?", user.getId());
+        String token = json.readTree(grant.body()).path("resetToken").asText();
+        assertEquals(400, post(prefix + "reset-password", resetBody(email, token, newPassword())).statusCode());
+        assertEquals(429, post(prefix + "resend-otp", body).statusCode());
+        assertEquals(email, login(email).getEmail());
+
+        try {
+            int last = 202;
+            for (int attempt = 0; attempt < 26 && last != 429; attempt++) {
+                last = post(prefix + "forgot-password", Map.of("email", newEmail())).statusCode();
+            }
+            assertEquals(429, last);
+        } finally {
+            // This database is the isolated test schema validated by isolatedConfiguration.
+            jdbc.update("delete from password_rate_limits where request_count=26");
+        }
+    }
+
+    @Test
+    void blocksRecoveryForDisabledAccountsAndChangesPasswordsForEveryAuthenticatedRole() throws Exception {
+        String prefix = "/api/auth/";
+        var disabled = createAccount(Role.FARMER, false);
+        assertEquals(202, post(prefix + "forgot-password", Map.of("email", disabled.getEmail())).statusCode());
+        assertEquals(0L, jdbc.queryForObject("select count(*) from password_recovery where user_id=?", Long.class, disabled.getId()));
+        assertEquals(400, post(prefix + "verify-otp", Map.of("email", disabled.getEmail(), "otp", "000000")).statusCode());
+        assertEquals(401, post(prefix + "change-password", Map.of("currentPassword", PASSWORD, "password", newPassword(),
+                "confirmPassword", newPassword())).statusCode());
+
+        for (Role role : Role.values()) {
+            String email = createAccount(role, true).getEmail();
+            String jwt = login(email).getToken();
+            String replacement = newPassword();
+            String path = prefix + "change-password";
+            assertEquals(400, send("POST", path, jwt, Map.of("currentPassword", "incorrect", "password", replacement,
+                    "confirmPassword", replacement)).statusCode());
+            assertEquals(400, send("POST", path, jwt, Map.of("currentPassword", PASSWORD, "password", replacement,
+                    "confirmPassword", newPassword())).statusCode());
+            assertEquals(400, send("POST", path, jwt, Map.of("currentPassword", PASSWORD, "password", "weak",
+                    "confirmPassword", "weak")).statusCode());
+            assertEquals(204, send("POST", path, jwt, Map.of("currentPassword", PASSWORD, "password", replacement,
+                    "confirmPassword", replacement)).statusCode());
+            assertEquals(401, get(prefix + "session", jwt).statusCode());
+            assertEquals(401, post(prefix + "login", Map.of("email", email, "password", PASSWORD)).statusCode());
+            var signedIn = post(prefix + "login", Map.of("email", email, "password", replacement));
+            assertEquals(200, signedIn.statusCode());
+            String currentJwt = json.readTree(signedIn.body()).path("token").asText();
+            var reuse = send("POST", path, currentJwt, Map.of("currentPassword", replacement,
+                    "password", replacement, "confirmPassword", replacement));
+            assertEquals(400, reuse.statusCode());
+            assertEquals("Choose a password different from your current password.", json.readTree(reuse.body()).path("detail").asText());
+            assertFalse(awaitMail(message -> email.equals(message.to()) && message.subject().contains("was changed")).html().contains(replacement));
+        }
+    }
+
+    private List<HttpResponse<String>> parallelPosts(String path, Map<String, ?> payload) throws Exception {
+        var request = request(path).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(payload))).build();
+        var first = client.sendAsync(request, HttpResponse.BodyHandlers.ofString());
+        var second = client.sendAsync(request, HttpResponse.BodyHandlers.ofString());
+        return List.of(first.get(), second.get());
+    }
+
+    private Mail awaitMail(Predicate<Mail> predicate) throws Exception {
+        awaitCondition(() -> sent.stream().anyMatch(predicate));
+        return sent.stream().filter(predicate).findFirst().orElseThrow();
+    }
+
+    private static void awaitCondition(java.util.function.BooleanSupplier predicate) throws InterruptedException {
+        for (int attempt = 0; attempt < 100; attempt++) {
+            if (predicate.getAsBoolean()) return;
+            Thread.sleep(40);
+        }
+        assertTrue(predicate.getAsBoolean(), "Expected asynchronous delivery state was not reached");
+    }
+
+    private String nthCode(String email, int index) throws Exception {
+        Predicate<Mail> matching = mail -> email.equals(mail.to()) && mail.subject().contains("verification code");
+        awaitCondition(() -> sent.stream().filter(matching).count() >= index);
+        return codeFrom(sent.stream().filter(matching).skip(index - 1).findFirst().orElseThrow());
+    }
+
+    private static String codeFrom(Mail mail) {
+        var match = Pattern.compile(">([0-9]{6})</p>").matcher(mail.html());
+        assertTrue(match.find(), "The OTP email must contain a six-digit code");
+        return match.group(1);
+    }
+
+    private static String wrongCode(String code) {
+        return code.equals("000000") ? "111111" : "000000";
+    }
+
+    private void allowResend(long userId) {
+        jdbc.update("update password_recovery set issued_at='2000-01-01' where user_id=?", userId);
+    }
+
+    private static String newPassword() {
+        return "Ag7!" + UUID.randomUUID();
+    }
+
+    private static Map<String, String> resetBody(String email, String token, String password) {
+        return Map.of("email", email, "resetToken", token, "password", password, "confirmPassword", password);
+    }
+
+    private record Mail(String to, String subject, String html, String from, String replyTo) {}
 
     @Test
     void registersAndAuthenticatesFarmerWithExistingProfileAndCropContracts() throws Exception {

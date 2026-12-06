@@ -3,6 +3,7 @@ package com.agridemand.backend.farmer.service;
 import com.agridemand.backend.farmer.dto.FarmerRegistrationRequest;
 import com.agridemand.backend.farmer.entity.FarmerProfile;
 import com.agridemand.backend.farmer.repository.FarmerProfileRepository;
+import com.agridemand.backend.mail.EmailService;
 import com.agridemand.backend.user.entity.User;
 import com.agridemand.backend.user.enums.Role;
 import com.agridemand.backend.user.repository.UserRepository;
@@ -20,14 +21,17 @@ public class FarmerRegistrationService {
     private final UserRepository userRepository;
     private final FarmerProfileRepository farmerProfileRepository;
     private final PasswordEncoder passwordEncoder;
+    private final EmailService emailService;
 
     public FarmerRegistrationService(
             UserRepository userRepository,
             FarmerProfileRepository farmerProfileRepository,
-            PasswordEncoder passwordEncoder) {
+            PasswordEncoder passwordEncoder,
+            EmailService emailService) {
         this.userRepository = userRepository;
         this.farmerProfileRepository = farmerProfileRepository;
         this.passwordEncoder = passwordEncoder;
+        this.emailService = emailService;
     }
 
     @Transactional
@@ -66,5 +70,6 @@ public class FarmerRegistrationService {
                 request.getSoilClassification());
 
         farmerProfileRepository.save(profile);
+        emailService.welcome(user, request.getLanguage());
     }
 }

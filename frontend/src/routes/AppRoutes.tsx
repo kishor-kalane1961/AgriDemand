@@ -40,6 +40,8 @@ const ShopOwnerDashboard = lazy(() => import('../pages/shopowner/ShopOwnerDashbo
 const AdminDashboard = lazy(() => import('../pages/admin/AdminDashboard').then(module => ({ default: module.AdminDashboard })))
 const ShopAnalyticsPage = lazy(() => import('../pages/shopowner/ShopAnalyticsPage').then(module => ({ default: module.ShopAnalyticsPage })))
 const PlatformAnalyticsPage = lazy(() => import('../pages/admin/PlatformAnalyticsPage').then(module => ({ default: module.PlatformAnalyticsPage })))
+const SupportMessagesPage = lazy(() => import('../pages/admin/SupportMessagesPage').then(module => ({ default: module.SupportMessagesPage })))
+const AdminSettingsPage = lazy(() => import('../pages/preferences/ChangePasswordPanel').then(module => ({ default: module.AdminSettingsPage })))
 
 export function AppRoutes() {
   return (
@@ -108,6 +110,8 @@ export function AppRoutes() {
           <Route path="categories" element={<ProductCategoriesPage />} />
           <Route path="orders" element={<OrdersPage key="admin" scope="admin" />} />
           <Route path="analytics" element={<PlatformAnalyticsPage />} />
+          <Route path="support-messages" element={<SupportMessagesPage />} />
+          <Route path="settings" element={<AdminSettingsPage />} />
         </Route>
       </Route>
 

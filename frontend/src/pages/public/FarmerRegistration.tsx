@@ -9,7 +9,7 @@ import { registerFarmer } from '../../services/authService'
 const soilTypes = ['Black Soil (Regur)', 'Alluvial Soil', 'Red & Yellow Soil', 'Laterite', 'Clayey Loam']
 
 export function FarmerRegistration() {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const navigate = useNavigate()
   const { pending, run } = useSubmission()
   const [error, setError] = useState('')
@@ -28,7 +28,7 @@ export function FarmerRegistration() {
       setError('')
       try {
         const message = await registerFarmer({
-          fullName: read('fullName'), email: read('email'), mobileNumber: read('mobileNumber'), password, confirmPassword,
+          fullName: read('fullName'), email: read('email'), mobileNumber: read('mobileNumber'), password, confirmPassword, language,
           residentialAddress: read('residentialAddress'), village: read('village'), district: read('district'), state: read('state'),
           landholdingAcres: Number(read('landholdingAcres')), soilClassification: read('soilClassification') || undefined,
         })
