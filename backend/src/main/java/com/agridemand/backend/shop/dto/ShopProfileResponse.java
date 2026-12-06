@@ -1,5 +1,8 @@
 package com.agridemand.backend.shop.dto;
 
+import com.agridemand.backend.shop.entity.ShopProfile;
+import com.agridemand.backend.user.entity.User;
+
 public class ShopProfileResponse {
 
     private Long userId;
@@ -15,6 +18,7 @@ public class ShopProfileResponse {
     private String dealerLicenseNumber;
     private String gstin;
     private String verificationStatus;
+    private String verificationNotes;
 
     public ShopProfileResponse() {
     }
@@ -141,5 +145,18 @@ public class ShopProfileResponse {
 
     public void setVerificationStatus(String verificationStatus) {
         this.verificationStatus = verificationStatus;
+    }
+
+    public String getVerificationNotes() {
+        return verificationNotes;
+    }
+
+    public static ShopProfileResponse from(User user, ShopProfile profile) {
+        var response = new ShopProfileResponse(user.getId(), user.getFullName(), user.getEmail(),
+                user.getMobileNumber(), profile.getShopName(), profile.getShopAddress(), profile.getCity(),
+                profile.getDistrict(), profile.getState(), profile.getDealerLicenseNumber(), profile.getGstin(),
+                profile.getVerificationStatus().name());
+        response.verificationNotes = profile.getVerificationNotes();
+        return response;
     }
 }

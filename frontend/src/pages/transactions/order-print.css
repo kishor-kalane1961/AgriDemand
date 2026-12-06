@@ -1,0 +1,17 @@
+@media print {
+  body:has(.print-order-summary) * {
+    visibility: hidden;
+  }
+
+  body .print-order-summary,
+  body .print-order-summary * {
+    visibility: visible;
+  }
+
+  .print-order-summary {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    box-shadow: none;
+  }
+}

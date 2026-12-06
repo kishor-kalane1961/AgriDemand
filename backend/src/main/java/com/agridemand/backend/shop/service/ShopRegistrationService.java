@@ -7,6 +7,10 @@ import com.agridemand.backend.user.entity.User;
 import com.agridemand.backend.user.enums.Role;
 import com.agridemand.backend.user.repository.UserRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.Locale;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,25 +33,26 @@ public class ShopRegistrationService {
     @Transactional
     public void registerShop(ShopRegistrationRequest request) {
 
-        if (userRepository.existsByEmail(request.getEmail().trim())) {
-            throw new IllegalArgumentException(
+        String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
+        if (userRepository.existsByEmail(email)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Email is already registered");
         }
 
         if (!request.getPassword().equals(request.getConfirmPassword())) {
-            throw new IllegalArgumentException(
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Passwords do not match");
         }
 
         if (shopProfileRepository.existsByDealerLicenseNumber(
                 request.getDealerLicenseNumber().trim())) {
-            throw new IllegalArgumentException(
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Dealer license number is already registered");
         }
 
         User user = new User();
         user.setFullName(request.getFullName().trim());
-        user.setEmail(request.getEmail().trim().toLowerCase());
+        user.setEmail(email);
         user.setMobileNumber(request.getMobileNumber().trim());
         user.setPassword(passwordEncoder.encode(request.getPassword()));
         user.setRole(Role.SHOP_OWNER);

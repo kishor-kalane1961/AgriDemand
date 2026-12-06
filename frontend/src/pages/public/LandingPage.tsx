@@ -1,289 +1,305 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
+import { useI18n } from '../../i18n/locale'
 import {
-    ArrowRight,
-    BarChart3,
-    BrainCircuit,
-    CheckCircle2,
-    Database,
-    Leaf,
-    Package,
-    Search,
-    ShieldCheck,
-    Sprout,
-    Store,
-    TrendingUp,
-    Users,
-} from 'lucide-react';
-import './LandingPage.css';
+  ArrowRight, ArrowUp, Bell, ChartNoAxesCombined, Check, ClipboardList, Database, ImageIcon, Layers3,
+  Leaf, Package, Search, ShieldCheck, Sparkles, Sprout, Store, Truck, UserRoundPlus, Users, Warehouse,
+} from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import farmHero from '../../assets/home/farm-hero.webp'
+import farmHeroSmall from '../../assets/home/farm-hero-small.webp'
+import farmerField from '../../assets/home/farmer-field.webp'
+import agriShop from '../../assets/home/agri-shop.webp'
+import { HomeBrand, HomeLink } from './HomeNavigation'
+import './LandingPage.css'
 
-const workflow = [
-    { number: '01', icon: Sprout, title: 'Farmer Activity', text: 'Farmers register crops, acreage, requirements and product searches.' },
-    { number: '02', icon: Database, title: 'Central Data', text: 'Crop, search, order, sales and inventory data are stored centrally.' },
-    { number: '03', icon: BarChart3, title: 'Data Analysis', text: 'Historical sales, farmer activity and seasonal patterns are analysed.' },
-    { number: '04', icon: BrainCircuit, title: 'Demand Forecast', text: 'Machine learning predicts future demand for agricultural inputs.' },
-    { number: '05', icon: TrendingUp, title: 'AI Recommendation', text: 'Predictions are converted into understandable inventory insights.' },
-    { number: '06', icon: CheckCircle2, title: 'Better Decisions', text: 'Farmers and shop owners use the insights to plan with confidence.' },
-];
+const copyrightYear = new Date().getFullYear()
+
+const highlights = [
+  { icon: Users, title: 'Three connected roles', description: 'Farmers, shop owners, and administrators.' },
+  { icon: ShieldCheck, title: 'Secure marketplace', description: 'Role-based accounts protect access.' },
+  { icon: Package, title: 'Live stock availability', description: 'Stock reflects inventory and order updates.' },
+  { icon: Layers3, title: 'One workspace', description: 'Keep farm, product, and order records together.' },
+]
 
 const features = [
-    { icon: Sprout, title: 'Farmer & Crop Management', text: 'Manage farmer profiles, crop information, crop stages, acreage and requirements in one place.', tone: 'green' },
-    { icon: Search, title: 'Agricultural Product Search', text: 'Help farmers discover seeds, fertilizers, pesticides and other agricultural inputs available from registered shops.', tone: 'blue' },
-    { icon: Package, title: 'Inventory Management', text: 'Shop owners can manage products, stock levels, expiry information, orders and sales.', tone: 'amber' },
-    { icon: BrainCircuit, title: 'ML Demand Forecasting', text: 'Combine farmer activity, historical sales and seasonal patterns to support future demand prediction.', tone: 'purple' },
-    { icon: TrendingUp, title: 'AI Inventory Recommendations', text: 'Turn forecast results into practical recommendations for stocking and inventory planning.', tone: 'teal' },
-    { icon: ShieldCheck, title: 'Admin & Platform Control', text: 'Manage users, verify shops, monitor platform activity and manage analytical datasets.', tone: 'sky' },
-];
+  { icon: Sprout, title: 'Crop Management', description: 'Record crops, acreage, growing seasons, and expected harvest dates.' },
+  { icon: Store, title: 'Agricultural Marketplace', description: 'Browse agricultural supplies by category, price, and shop availability.' },
+  { icon: Warehouse, title: 'Product & Inventory Management', description: 'Manage the catalog, update stock, and monitor low-stock and expiring items.' },
+  { icon: ClipboardList, title: 'Requirements & Enquiries', description: 'Submit input requirements, ask about products, and read shop replies.' },
+  { icon: Truck, title: 'Order Management & Tracking', description: 'Place orders and follow their status from confirmation through completion.' },
+  { icon: ChartNoAxesCombined, title: 'Sales & Analytics', description: 'See completed sales, product performance, and order activity in live reports.' },
+  { icon: Bell, title: 'Notifications', description: 'Get in-app updates on orders, enquiries, and stock events.' },
+  { icon: ShieldCheck, title: 'Secure Role-Based Access', description: 'Use a dedicated account and dashboard for your role.' },
+]
 
-const roles = [
-    {
-        icon: Sprout,
-        title: 'Farmer',
-        description: 'Manage crops, find agricultural inputs, submit requirements, place orders and track them.',
-        items: ['Crop & farm management', 'Product availability search', 'Requirements and orders'],
-        register: '/register/farmer',
-        login: '/login',
-        tone: 'green',
-    },
-    {
-        icon: Store,
-        title: 'Agricultural Shop Owner',
-        description: 'Manage products, inventory, farmer orders, sales and demand forecasting insights.',
-        items: ['Product & inventory management', 'Orders, sales and invoices', 'Demand forecast & recommendations'],
-        register: '/register/shop',
-        login: '/login',
-        tone: 'amber',
-    },
-    // {
-    //     icon: ShieldCheck,
-    //     title: 'Administrator',
-    //     description: 'Manage platform users, shop verification, categories, analytics and datasets.',
-    //     items: ['Farmer & shop management', 'Shop verification', 'Platform analytics & datasets'],
-    //     register: null,
-    //     login: '/login',
-    //     tone: 'sky',
-    // },
-];
+const farmerBenefits = [
+  'Manage crops and farm information',
+  'Browse agricultural products',
+  'Submit farming requirements',
+  'Connect with agricultural shop owners',
+  'Place and track orders',
+  'Receive order status notifications',
+]
 
-export const LandingPage: React.FC = () => {
-    return (
-        <div className="agri-home">
-            <section className="agri-hero">
-                <div className="agri-hero-grid" />
-                <div className="agri-container agri-hero-content">
-                    <div className="agri-hero-copy">
-                        <div className="agri-eyebrow dark">
-                            <Leaf size={15} /> Smart Farmer–Agri Shop Platform
-                        </div>
+const shopBenefits = [
+  'Manage agricultural products',
+  'Track inventory and stock availability',
+  'Monitor low-stock and expiring products',
+  'Respond to customer enquiries',
+  'Manage orders and sales',
+  'Analyze business performance',
+]
 
-                        <h1>
-                            Smarter agricultural decisions with{' '}
-                            <span>AI-powered demand intelligence.</span>
-                        </h1>
+const steps = [
+  { icon: UserRoundPlus, title: 'Create Your Account', description: 'Register as a farmer or a shop owner to open your workspace.' },
+  { icon: Search, title: 'Explore Products and Requirements', description: 'Browse shop listings or record the agricultural inputs you need.' },
+  { icon: Store, title: 'Connect and Place Orders', description: 'Send a product enquiry, respond to a farmer, or place an order.' },
+  { icon: Truck, title: 'Track and Manage Transactions', description: 'Follow order status and review stock or completed sales.' },
+]
 
-                        <p>
-                            AgriDemand AI connects farmers, agricultural shops and administrators through a single platform for crop management, product discovery, inventory management and demand forecasting.
-                        </p>
+const upcoming = [
+  { icon: ChartNoAxesCombined, title: 'AI Demand Forecasting', description: 'Seasonal demand estimates for agricultural inputs.' },
+  { icon: Sparkles, title: 'Intelligent Product Recommendations', description: 'Suggestions informed by crop and product records.' },
+  { icon: Warehouse, title: 'Data-Driven Inventory Planning', description: 'Planning tools for stock and replenishment.' },
+  { icon: Database, title: 'Dataset Management', description: 'Tools for maintaining data used in forecasting.' },
+]
 
-                        <div className="agri-hero-actions">
-                            <Link to="/register" className="agri-btn agri-btn-primary">
-                                Get Started <ArrowRight size={17} />
-                            </Link>
-                            <Link to="/how-it-works" className="agri-btn agri-btn-secondary">
-                                How It Works
-                            </Link>
-                        </div>
+function HomePhoto({ src, alt, hero = false }: { src: string; alt: string; hero?: boolean }) {
+  const [failed, setFailed] = useState(false)
 
-                        <div className="agri-hero-note">
-                            <CheckCircle2 size={16} /> One platform for farmers, agri shops and administrators
-                        </div>
-                    </div>
+  return (
+    <div className={hero ? 'home-photo home-photo-hero' : 'home-photo'}>
+      {failed ? <div className="home-photo-fallback" role="img" aria-label={alt}><ImageIcon size={48} aria-hidden="true" /></div> : (
+        <img
+          src={src}
+          srcSet={hero ? farmHeroSmall + ' 760w, ' + farmHero + ' 1440w' : undefined}
+          sizes={hero ? '(min-width: 1440px) 660px, (min-width: 1100px) 47vw, (min-width: 768px) 720px, 92vw' : undefined}
+          alt={alt}
+          loading={hero ? 'eager' : 'lazy'}
+          fetchPriority={hero ? 'high' : undefined}
+          decoding="async"
+          onError={() => setFailed(true)}
+        />
+      )}
+    </div>
+  )
+}
 
-                    <div className="agri-hero-visual" aria-label="AgriDemand demand intelligence preview">
-                        <div className="agri-glow" />
-                        <div className="agri-dashboard-card">
-                            <div className="agri-window-bar">
-                                <div className="agri-window-dots"><i /><i /><i /></div>
-                                <span>AgriDemand · Intelligence</span>
-                                <b>ML</b>
-                            </div>
-
-                            <div className="agri-signal-card">
-                                <div className="agri-signal-icon green"><Sprout size={19} /></div>
-                                <div>
-                                    <strong>Farmer Demand Signals</strong>
-                                    <small>Crop registrations · searches · requirements</small>
-                                </div>
-                                <TrendingUp className="signal-up" size={19} />
-                            </div>
-
-                            <div className="agri-chart-card">
-                                <div className="agri-chart-heading">
-                                    <div><strong>Product Demand Forecast</strong><small>Historical + farmer activity</small></div>
-                                    <span>Forecast</span>
-                                </div>
-                                <div className="agri-bars">
-                                    {[38, 48, 56, 63, 78, 90, 70].map((height, index) => (
-                                        <div className="agri-bar-wrap" key={index}>
-                                            <div className={`agri-bar ${index > 4 ? 'forecast' : ''}`} style={{ height: `${height}%` }} />
-                                        </div>
-                                    ))}
-                                </div>
-                                <div className="agri-months"><span>Jan</span><span>Feb</span><span>Mar</span><span>Apr</span><span>May</span><span>Jun</span><span>Jul</span></div>
-                            </div>
-
-                            <div className="agri-recommendation">
-                                <div className="agri-signal-icon amber"><Store size={18} /></div>
-                                <div>
-                                    <strong>Inventory Recommendation</strong>
-                                    <small>Forecast results can support proactive stock planning.</small>
-                                </div>
-                                <span>Review</span>
-                            </div>
-
-                            <div className="agri-dashboard-footer">
-                                <span><Database size={13} /> Centralised data</span>
-                                <span><BrainCircuit size={13} /> ML prediction</span>
-                                <span><ShieldCheck size={13} /> Role-based access</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            <section className="agri-section agri-workflow-section">
-                <div className="agri-container">
-                    <div className="agri-section-heading">
-                        <div className="agri-eyebrow"><BrainCircuit size={15} /> How AgriDemand Works</div>
-                        <h2>From farmer activity to smarter supply decisions</h2>
-                        <p>
-                            The core idea is to use farmer-generated activity as an early demand signal instead of depending only on completed historical sales.
-                        </p>
-                    </div>
-
-                    <div className="agri-workflow-grid">
-                        {workflow.map(({ number, icon: Icon, title, text }) => (
-                            <article className="agri-workflow-card" key={number}>
-                                <div className="agri-card-top"><span>{number}</span><Icon size={20} /></div>
-                                <h3>{title}</h3>
-                                <p>{text}</p>
-                            </article>
-                        ))}
-                    </div>
-
-                    <div className="agri-flow-line">
-                        <span>Farmer + Shop Data</span><b>→</b><span>Data Science</span><b>→</b><span>ML Prediction</span><b>→</b><span>AI Recommendation</span>
-                    </div>
-                </div>
-            </section>
-
-            <section className="agri-section agri-feature-section">
-                <div className="agri-container">
-                    <div className="agri-section-heading">
-                        <div className="agri-eyebrow"><Package size={15} /> Platform Features</div>
-                        <h2>Everything needed for the agri supply chain</h2>
-                        <p>Designed around the actual requirements of farmers, agricultural shop owners and platform administrators.</p>
-                    </div>
-
-                    <div className="agri-feature-grid">
-                        {features.map(({ icon: Icon, title, text, tone }) => (
-                            <article className="agri-feature-card" key={title}>
-                                <div className={`agri-feature-icon ${tone}`}><Icon size={22} /></div>
-                                <h3>{title}</h3>
-                                <p>{text}</p>
-                            </article>
-                        ))}
-                    </div>
-                </div>
-            </section>
-
-            <section className="agri-section agri-roles-section">
-                <div className="agri-container">
-                    <div className="agri-section-heading">
-                        <div className="agri-eyebrow"><Users size={15} /> Choose Your Portal</div>
-                        <h2>A workspace for every stakeholder</h2>
-                        <p>Use the portal that matches your role and access only the tools relevant to your work.</p>
-                    </div>
-
-                    <div className="agri-role-grid">
-                        {roles.map(({ icon: Icon, title, description, items, register, login, tone }) => (
-                            <article className={`agri-role-card ${tone}`} key={title}>
-                                <div className="agri-role-icon"><Icon size={23} /></div>
-                                <h3>{title}</h3>
-                                <p>{description}</p>
-                                <ul>{items.map(item => <li key={item}><CheckCircle2 size={15} />{item}</li>)}</ul>
-                                <div className="agri-role-actions">
-                                    {register && <Link to={register} className="agri-role-primary">Register</Link>}
-                                    <Link to={login} className="agri-role-secondary">Login</Link>
-                                </div>
-                            </article>
-                        ))}
-                    </div>
-                </div>
-            </section>
-
-            {/* Footer */}
-            <footer className="agri-footer">
-                <div className="agri-container">
-                    <div className="agri-footer-grid">
-
-                        <div className="agri-footer-brand">
-                            <div className="agri-footer-logo">
-                                <Sprout size={20} />
-                                <span>AgriDemand</span>
-                            </div>
-
-                            <p>
-                                Smart Farmer–Agri Shop Management and Demand Forecasting System.
-                                Transforming early agricultural activity into predictive supply
-                                reliability.
-                            </p>
-                        </div>
-
-                        <div className="agri-footer-column">
-                            <h4>NAVIGATION</h4>
-                            <Link to="/">Home</Link>
-                            <a href="#features">Features</a>
-                            <a href="#how-it-works">How It Works</a>
-                            <a href="#about">About the Project</a>
-                            <a href="#contact">Contact Us</a>
-                        </div>
-
-                        <div className="agri-footer-column">
-                            <h4>PORTALS</h4>
-                            <Link to="/login">User Login</Link>
-                            <Link to="/register/farmer">Farmer Registration</Link>
-                            <Link to="/register/shop">Shop Registration</Link>
-                            <Link to="/admin/login">Admin Operations</Link>
-                        </div>
-
-                        <div className="agri-footer-column">
-                            <h4>ARCHITECTURE</h4>
-                            <p>
-                                Designed for Spring Boot REST API +
-                                PostgreSQL + ML Predictive Pipeline integration.
-                            </p>
-
-                            <span className="agri-footer-badge">
-                                API-Ready Client Architecture
-                            </span>
-                        </div>
-
-                    </div>
-
-                    <div className="agri-footer-bottom">
-                        <span>
-                            © 2026 AgriDemand Platform. All rights reserved.
-                        </span>
-
-                        <div>
-                            <a href="#privacy">Privacy Policy</a>
-                            <a href="#terms">Terms of Service</a>
-                            <a href="#compliance">Agricultural Compliance</a>
-                        </div>
-                    </div>
-                </div>
-            </footer>
+function HomeFooter() {
+  const { t } = useI18n()
+  return (
+    <footer className="home-footer">
+      <div className="home-container">
+        <div className="home-footer-grid">
+          <div className="home-footer-intro">
+            <HomeBrand />
+            <p>{t("A shared workspace for crop records, agricultural supplies, and shop operations.")}</p>
+          </div>
+          <nav aria-label={t("Quick links")} className="home-footer-links">
+            <h2>{t("Quick Links")}</h2>
+            <HomeLink to="/features">{t("Features")}</HomeLink>
+            <HomeLink to="/how-it-works">{t("How It Works")}</HomeLink>
+            <HomeLink to="/about">{t("About Us")}</HomeLink>
+          </nav>
+          <nav aria-label={t("Portal links")} className="home-footer-links">
+            <h2>{t("Portals")}</h2>
+            <HomeLink to="/login?role=FARMER">{t("Farmer login")}</HomeLink>
+            <HomeLink to="/login?role=SHOP_OWNER">{t("Shop owner login")}</HomeLink>
+            <HomeLink to="/admin/login">{t("Admin login")}</HomeLink>
+          </nav>
+          <nav aria-label={t("Support")} className="home-footer-links">
+            <h2>{t("Support")}</h2>
+            <HomeLink to="/contact">{t("Contact Us")}</HomeLink>
+          </nav>
         </div>
-    );
-};
+        <div className="home-footer-bottom">
+          <p>© {copyrightYear}{t("AgriDemand")}</p>
+          <a className="home-back-top" href="#home">{t("Back to Top")}{' '}<ArrowUp size={18} aria-hidden="true" /></a>
+        </div>
+      </div>
+    </footer>
+  )
+}
+
+export function LandingPage() {
+  const { t, language, number } = useI18n()
+  const main = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    const anchor = document.getElementById(window.location.hash.slice(1))
+    if (anchor && main.current?.contains(anchor)) anchor.scrollIntoView({ behavior: 'instant' })
+  }, [])
+
+  useEffect(() => {
+    if (!main.current || !('IntersectionObserver' in window)
+      || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('home-revealed')
+          observer.unobserve(entry.target)
+        }
+      }
+    }, { rootMargin: '0px 0px -36px', threshold: 0.05 })
+
+    main.current.querySelectorAll('[data-home-reveal]').forEach(element => observer.observe(element))
+    return () => observer.disconnect()
+  }, [])
+
+  return (
+    <>
+      <main ref={main} id="main-content" tabIndex={-1}>
+        <section className="home-hero" aria-labelledby="home-title">
+          <div className="home-container home-hero-grid">
+            <div className="home-hero-copy">
+              <p className="home-eyebrow home-pill"><Leaf size={17} aria-hidden="true" />{t("Agricultural technology")}</p>
+              <h1 id="home-title">
+                {language === 'mr' ? <><span>{t("Empowering Farmers.")}</span><span><em>{t("Connecting Agri Shops.")}</em></span></> : <>
+                <span>{t("Empowering")}{' '}<em>{t("Farmers.")}</em></span>{' '}
+                <span>{t("Connecting")}{' '}<em>{t("Agri Shops.")}</em></span>
+                </>}
+              </h1>
+              <p className="home-hero-description">{t("Manage crops, find agricultural supplies, and keep orders and inventory in sync. AgriDemand brings farmers and shops into one shared platform.")}</p>
+              <div className="home-actions">
+                <HomeLink to="/register" className="home-button home-button-primary">{t("Get Started")}{' '}<ArrowRight size={20} aria-hidden="true" /></HomeLink>
+                <a href="#features" className="home-button home-button-outline">{t("Explore Features")}</a>
+              </div>
+            </div>
+            <div className="home-hero-visual">
+              <HomePhoto src={farmHero} hero alt={t("A farmer using a tablet among rows of green crops in India")} />
+              <ul className="home-callouts" aria-label={t("Platform workflows")}>
+                <li><span className="home-callout-icon"><Sprout size={22} aria-hidden="true" /></span><span>{t("Crop management")}</span></li>
+                <li><span className="home-callout-icon"><Package size={22} aria-hidden="true" /></span><span>{t("Smart inventory")}</span></li>
+                <li><span className="home-callout-icon"><Store size={22} aria-hidden="true" /></span><span>{t("Connected marketplace")}</span></li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <section className="home-highlight-band" aria-label={t("Platform highlights")}>
+          <div className="home-container">
+            <ul className="home-highlights">
+              {highlights.map(({ icon: Icon, title, description }) => (
+                <li key={title} data-home-reveal>
+                  <span className="home-feature-icon"><Icon size={24} aria-hidden="true" /></span>
+                  <div><h2>{t(title)}</h2><p>{t(description)}</p></div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
+        <section id="features" className="home-section home-features" aria-labelledby="home-features-title">
+          <div className="home-container">
+            <div className="home-section-intro" data-home-reveal>
+              <p className="home-eyebrow">{t("Platform Features")}</p>
+              <h2 id="home-features-title">{t("From the field to the shop")}</h2>
+              <p>{t("Track what you grow, what you need, and what’s available in one place.")}</p>
+            </div>
+            <ul className="home-feature-grid">
+              {features.map(({ icon: Icon, title, description }) => (
+                <li className="home-feature-card" key={title} data-home-reveal>
+                  <span className="home-feature-icon"><Icon size={25} aria-hidden="true" /></span>
+                  <h3>{t(title)}</h3>
+                  <p>{t(description)}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
+        <section id="farmers" className="home-section home-story" aria-labelledby="home-farmer-title">
+          <div className="home-container home-story-grid home-story-photo-first">
+            <div className="home-story-copy" data-home-reveal>
+              <p className="home-eyebrow">{t("For Farmers")}</p>
+              <h2 id="home-farmer-title">{t("Everything Farmers Need, in One Place.")}</h2>
+              <ul className="home-benefits">
+                {farmerBenefits.map(benefit => <li key={benefit}><Check size={18} aria-hidden="true" />{t(benefit)}</li>)}
+              </ul>
+              <HomeLink to="/register/farmer" className="home-button home-button-primary">{t("Register as Farmer")}{' '}<ArrowRight size={20} aria-hidden="true" /></HomeLink>
+            </div>
+            <div className="home-story-media" data-home-reveal>
+              <HomePhoto src={farmerField} alt={t("A woman farmer examining leaves in a planted vegetable field")} />
+            </div>
+          </div>
+        </section>
+
+        <section id="shop-owners" className="home-section home-story home-story-tinted" aria-labelledby="home-shop-title">
+          <div className="home-container home-story-grid">
+            <div className="home-story-copy" data-home-reveal>
+              <p className="home-eyebrow">{t("For Shop Owners")}</p>
+              <h2 id="home-shop-title">{t("Grow Your Agri Business Digitally.")}</h2>
+              <ul className="home-benefits">
+                {shopBenefits.map(benefit => <li key={benefit}><Check size={18} aria-hidden="true" />{t(benefit)}</li>)}
+              </ul>
+              <HomeLink to="/register/shop" className="home-button home-button-primary">{t("Register as Shop Owner")}{' '}<ArrowRight size={20} aria-hidden="true" /></HomeLink>
+            </div>
+            <div className="home-story-media" data-home-reveal>
+              <HomePhoto src={agriShop} alt={t("An agricultural shop owner checking inventory beside shelves and seed sacks")} />
+            </div>
+          </div>
+        </section>
+
+        <section id="how-it-works" className="home-section" aria-labelledby="home-how-title">
+          <div className="home-container">
+            <div className="home-section-intro home-section-centered" data-home-reveal>
+              <p className="home-eyebrow">{t("How It Works")}</p>
+              <h2 id="home-how-title">{t("From sign-up to order tracking")}</h2>
+            </div>
+            <ol className="home-steps">
+              {steps.map(({ icon: Icon, title, description }, index) => (
+                <li key={title} data-home-reveal>
+                  <span className="home-step-icon"><Icon size={27} aria-hidden="true" /><span aria-hidden="true">{number(index + 1).padStart(2, number(0))}</span></span>
+                  <div><h3>{t(title)}</h3><p>{t(description)}</p></div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        <section className="home-section home-ai" aria-labelledby="home-ai-title">
+          <div className="home-container">
+            <div className="home-ai-panel" data-home-reveal>
+              <div>
+                <p className="home-eyebrow home-pill"><Sparkles size={17} aria-hidden="true" />{t("Coming Soon")}</p>
+                <h2 id="home-ai-title">{t("Upcoming AI Features")}</h2>
+                <p className="home-ai-intro">{t("We’re planning AI tools to help farmers and shops make better-informed decisions about agricultural supplies.")}</p>
+              </div>
+              <ul className="home-ai-list">
+                {upcoming.map(({ icon: Icon, title, description }) => (
+                  <li key={title}><Icon size={23} aria-hidden="true" /><div><h3>{t(title)}</h3><p>{t(description)}</p></div></li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <section id="about" className="home-section" aria-labelledby="home-about-title">
+          <div className="home-container home-about" data-home-reveal>
+            <div>
+              <p className="home-eyebrow">{t("About Us")}</p>
+              <h2 id="home-about-title">{t("About AgriDemand")}</h2>
+            </div>
+            <div className="home-about-copy">
+              <p>{t("Farmers need a reliable way to find supplies, and shops need up-to-date records of stock and orders. When that information is spread across calls, messages, and paper records, both sides lose time.")}</p>
+              <p>{t("AgriDemand connects farmers and agricultural shops through a shared marketplace and centralized records. Demand forecasting is planned for a future release.")}</p>
+              <HomeLink to="/about" className="home-text-link">{t("Read more about AgriDemand")}{' '}<ArrowRight size={20} aria-hidden="true" /></HomeLink>
+            </div>
+          </div>
+        </section>
+
+        <section className="home-section home-cta" aria-labelledby="home-cta-title">
+          <div className="home-container" data-home-reveal>
+            <h2 id="home-cta-title">{t("Be Part of the Future of Agriculture.")}</h2>
+            <p>{t("Start managing your farm or shop in one connected workspace.")}</p>
+            <div className="home-actions">
+              <HomeLink to="/register/farmer" className="home-button home-button-light">{t("Join as Farmer")}{' '}<ArrowRight size={20} aria-hidden="true" /></HomeLink>
+              <HomeLink to="/register/shop" className="home-button home-button-outline-light">{t("Join as Shop Owner")}</HomeLink>
+            </div>
+          </div>
+        </section>
+      </main>
+      <HomeFooter />
+    </>
+  )
+}

@@ -1,176 +1,97 @@
-
+import { useSubmission } from '../../hooks/useSubmission'
+import { useI18n } from '../../i18n/locale'
+import { Eye, EyeOff, ShieldCheck, Sprout, Store } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { Sprout, Mail, Lock, Eye, EyeOff, ArrowRight } from 'lucide-react'
-import { apiRequest } from '../../services/api'
-import './LoginPage.css'
+import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom'
+import { FormError, FormField, PublicForm, SubmitButton, fieldClass } from '../../components/common/PublicForm'
+import { useAuth } from '../../context/AuthContext'
+import { dashboardByRole, isRole, type Role } from '../../types/auth'
 
-interface LoginResponse {
-  token: string
-  tokenType: string
-  userId: number
-  fullName: string
-  email: string
-  role: 'FARMER' | 'SHOP_OWNER' | 'ADMIN'
-}
+const roles = [
+  { role: 'FARMER', label: 'Farmer', icon: Sprout },
+  { role: 'SHOP_OWNER', label: 'Shop Owner', icon: Store },
+  { role: 'ADMIN', label: 'Admin', icon: ShieldCheck },
+] as const
 
 export function LoginPage() {
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
+  const { t } = useI18n()
+  const { user, signIn } = useAuth()
+  const location = useLocation()
+  const [query] = useSearchParams()
+  const state: { from?: string; role?: Role; registrationMessage?: string } | null = location.state
+  const roleHint = state?.role ?? query.get('role')
+  const [selectedRole, setSelectedRole] = useState<Role>(isRole(roleHint) ? roleHint : 'FARMER')
   const [showPassword, setShowPassword] = useState(false)
-  const [rememberMe, setRememberMe] = useState(true)
-  const [loading, setLoading] = useState(false)
+  const { pending, run } = useSubmission()
   const [error, setError] = useState('')
 
-  const navigate = useNavigate()
+  if (user) {
+    const dashboard = dashboardByRole[user.role]
+    const portalPrefix = dashboard.slice(0, dashboard.lastIndexOf('/') + 1)
+    const from = state?.from
+    return <Navigate to={typeof from === 'string' && from.startsWith(portalPrefix) ? from : dashboard} replace />
+  }
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setError('')
-    setLoading(true)
-
-    try {
-      const response = await apiRequest<LoginResponse>(
-        '/api/auth/login',
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            email: email.trim(),
-            password,
-          }),
-        },
-      )
-
-      // Store the token and user information.
-      const storage = rememberMe ? localStorage : sessionStorage
-
-      storage.setItem('token', response.token)
-      storage.setItem('user', JSON.stringify({
-        userId: response.userId,
-        fullName: response.fullName,
-        email: response.email,
-        role: response.role,
-      }))
-
-      // Navigate according to the role returned by the backend.
-      switch (response.role) {
-        case 'FARMER':
-          navigate('/farmer/dashboard', { replace: true })
-          break
-        case 'SHOP_OWNER':
-          navigate('/shop/dashboard', { replace: true })
-          break
-        case 'ADMIN':
-          navigate('/admin/dashboard', { replace: true })
-          break
-        default:
-          setError('Your account has an unsupported role.')
+    const form = new FormData(event.currentTarget)
+    await run(async () => {
+      setError('')
+      try {
+        await signIn(String(form.get('email')), String(form.get('password')), form.has('rememberMe'))
+      } catch (failure) {
+        setError(failure instanceof Error ? failure.message : 'Unable to sign in. Please try again.')
       }
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Login failed. Please check your credentials and try again.',
-      )
-    } finally {
-      setLoading(false)
-    }
+    })
   }
 
   return (
-    <main className="login-page">
-      <div className="login-heading">
-        <div className="login-brand-icon">
-          <Sprout size={30} />
+    <PublicForm title={t("Sign in to AgriDemand")} description={t("Access your farmer, retailer, or administrator portal.")} icon={<Sprout size={24} />}>
+      <div className="mx-auto max-w-md space-y-5">
+        <div className="grid grid-cols-3 gap-2" role="group" aria-label={t("Portal")}>
+          {roles.map(({ role, label, icon: Icon }) => (
+            <button
+              key={role}
+              type="button"
+              aria-pressed={role === selectedRole}
+              onClick={() => setSelectedRole(role)}
+              className={`flex min-w-0 flex-col items-center justify-center gap-2 rounded-xl border px-1.5 py-3 text-center font-semibold sm:px-3
+                ${role === selectedRole ? 'border-emerald-600 bg-emerald-50 text-emerald-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}
+            >
+              <Icon size={19} aria-hidden="true" />
+              {t(label)}
+            </button>
+          ))}
         </div>
-
-        <h1>Welcome to AgriDemand</h1>
-        <p>Sign in to access your personalized workspace.</p>
-      </div>
-
-      <section className="login-card">
-        <form onSubmit={handleSubmit}>
-          <div className="login-field">
-            <label htmlFor="loginEmail">Email Address</label>
-
-            <div className="login-input-wrapper">
-              <Mail size={18} aria-hidden="true" />
-              <input
-                id="loginEmail"
-                type="email"
-                placeholder="Enter your email address"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                autoComplete="username"
-                required
-              />
-            </div>
-          </div>
-
-          <div className="login-field">
-            <label htmlFor="loginPassword">Password</label>
-
-            <div className="login-input-wrapper">
-              <Lock size={18} aria-hidden="true" />
-              <input
-                id="loginPassword"
-                type={showPassword ? 'text' : 'password'}
-                placeholder="Enter your password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                autoComplete="current-password"
-                required
-              />
-
+        {state?.registrationMessage && (
+          <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{t(state.registrationMessage)}</p>
+        )}
+        <form onSubmit={handleSubmit} aria-busy={pending} className="space-y-4">
+          <FormError message={error} />
+          <FormField label={t("Email address")} name="email" type="email" autoComplete="username" maxLength={150} required />
+          <div className="space-y-1.5">
+            <label htmlFor="login-password" className="block text-xs font-semibold text-slate-700">{t("Password")}</label>
+            <div className="relative">
+              <input id="login-password" name="password" className={`${fieldClass} pr-12`} type={showPassword ? 'text' : 'password'} autoComplete="current-password" required />
               <button
                 type="button"
-                className="login-password-toggle"
-                onClick={() => setShowPassword((previous) => !previous)}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                aria-pressed={showPassword}
+                aria-label={showPassword ? t("Hide password") : t("Show password")}
+                onClick={() => setShowPassword((value) => !value)}
+                className="absolute inset-y-0 right-2 px-2 text-slate-500"
               >
-                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
               </button>
             </div>
           </div>
-
-          <div className="login-options">
-            <label className="login-remember">
-              <input
-                type="checkbox"
-                checked={rememberMe}
-                onChange={(event) => setRememberMe(event.target.checked)}
-              />
-              <span>Remember me</span>
-            </label>
-
-            <Link to="/forgot-password">Forgot password?</Link>
+          <div className="flex flex-wrap items-center justify-between gap-3 text-[15px]">
+            <label className="flex items-center gap-2">
+              <input type="checkbox" name="rememberMe" defaultChecked className="accent-emerald-700" />{t("Remember me")}{' '}</label>
+            <Link to="/forgot-password" className="font-semibold text-emerald-700 hover:underline">{t("Forgot password?")}</Link>
           </div>
-
-          {error && (
-            <p className="login-error" role="alert">
-              {error}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            className="login-submit-button"
-            disabled={loading}
-          >
-            {loading ? 'Signing in...' : 'Login'}
-            {!loading && <ArrowRight size={17} />}
-          </button>
+          <SubmitButton pending={pending} label={t("Sign In")} pendingLabel={t("Signing in…")} />
         </form>
-
-        <div className="login-divider">
-          <span>SECURE ACCOUNT ACCESS</span>
-        </div>
-
-        <p className="login-register-prompt">
-          Don't have an account yet? <Link to="/register">Create Account</Link>
-        </p>
-      </section>
-    </main>
+        <p className="text-center text-sm text-slate-600">{t("New to AgriDemand?")}{' '}<Link to="/register" className="font-bold text-emerald-700 hover:underline">{t("Create an account")}</Link></p>
+      </div>
+    </PublicForm>
   )
 }

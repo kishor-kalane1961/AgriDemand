@@ -4,6 +4,7 @@ import com.agridemand.backend.farmer.dto.FarmerProfileResponse;
 import com.agridemand.backend.farmer.dto.FarmerProfileUpdateRequest;
 import com.agridemand.backend.farmer.service.FarmerProfileService;
 
+import jakarta.validation.Valid;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
@@ -32,7 +33,7 @@ public class FarmerProfileController {
     @PutMapping("/me")
     public FarmerProfileResponse updateMyProfile(
             Authentication authentication,
-            @RequestBody FarmerProfileUpdateRequest request) {
+            @Valid @RequestBody FarmerProfileUpdateRequest request) {
 
         return farmerProfileService.updateMyProfile(
                 authentication.getName(),

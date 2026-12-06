@@ -47,6 +47,9 @@ public class ShopProfile {
     private VerificationStatus verificationStatus =
             VerificationStatus.PENDING;
 
+    @Column(length = 500)
+    private String verificationNotes;
+
     public enum VerificationStatus {
         PENDING,
         APPROVED,

@@ -1,0 +1,14 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "java",
+      "name": "AgriDemand Backend (local)",
+      "request": "launch",
+      "mainClass": "com.agridemand.backend.BackendApplication",
+      "cwd": "${workspaceFolder}/backend",
+      "args": ["--spring.profiles.active=local"],
+      "console": "integratedTerminal"
+    }
+  ]
+}

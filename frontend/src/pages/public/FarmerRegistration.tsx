@@ -1,297 +1,82 @@
-
-import { Link, useNavigate } from 'react-router-dom'
-import { Sprout, ArrowRight, ArrowLeft } from 'lucide-react'
+import { useSubmission } from '../../hooks/useSubmission'
+import { useI18n } from '../../i18n/locale'
+import { Sprout } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { apiRequest } from '../../services/api'
-import './FarmerRegistration.css'
+import { Link, useNavigate } from 'react-router-dom'
+import { FormField, FormGroup, FormError, PublicForm, SubmitButton, fieldClass } from '../../components/common/PublicForm'
+import { registerFarmer } from '../../services/authService'
+
+const soilTypes = ['Black Soil (Regur)', 'Alluvial Soil', 'Red & Yellow Soil', 'Laterite', 'Clayey Loam']
 
 export function FarmerRegistration() {
-  const [form, setForm] = useState({
-    fullName: '',
-    mobile: '',
-    email: '',
-    password: '',
-    confirmPassword: '',
-    address: '',
-    village: '',
-    district: '',
-    state: 'Maharashtra',
-    landholding: '',
-    soil: 'Black Soil (Regur)',
-  })
-
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
-  const [success, setSuccess] = useState('')
-
+  const { t } = useI18n()
   const navigate = useNavigate()
+  const { pending, run } = useSubmission()
+  const [error, setError] = useState('')
 
-  const updateField = (field: string, value: string) => {
-    setForm((previous) => ({ ...previous, [field]: value }))
-  }
-
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setError('')
-    setSuccess('')
-
-    if (form.password !== form.confirmPassword) {
+    const data = new FormData(event.currentTarget)
+    const read = (key: string) => String(data.get(key) ?? '').trim()
+    const password = String(data.get('password') ?? '')
+    const confirmPassword = String(data.get('confirmPassword') ?? '')
+    if (password !== confirmPassword) {
       setError('Passwords do not match.')
       return
     }
-
-    setLoading(true)
-
-    try {
-      await apiRequest<string>(
-        '/api/auth/farmer/register',
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            fullName: form.fullName.trim(),
-            email: form.email.trim(),
-            mobileNumber: form.mobile.trim(),
-            password: form.password,
-            confirmPassword: form.confirmPassword,
-            residentialAddress: form.address.trim(),
-            village: form.village.trim(),
-            district: form.district.trim(),
-            state: form.state.trim(),
-            landholdingAcres: Number(form.landholding),
-            soilClassification: form.soil,
-          }),
-        },
-      )
-
-      setSuccess('Farmer account created successfully! Redirecting to login...')
-
-      window.setTimeout(() => {
-        navigate('/login')
-      }, 1200)
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Registration failed. Please try again.',
-      )
-    } finally {
-      setLoading(false)
-    }
+    await run(async () => {
+      setError('')
+      try {
+        const message = await registerFarmer({
+          fullName: read('fullName'), email: read('email'), mobileNumber: read('mobileNumber'), password, confirmPassword,
+          residentialAddress: read('residentialAddress'), village: read('village'), district: read('district'), state: read('state'),
+          landholdingAcres: Number(read('landholdingAcres')), soilClassification: read('soilClassification') || undefined,
+        })
+        navigate('/login?role=FARMER', { replace: true, state: { registrationMessage: message } })
+      } catch (failure) {
+        setError(failure instanceof Error ? failure.message : 'Unable to register. Please try again.')
+      }
+    })
   }
 
   return (
-    <main className="farmer-registration-page">
-      <div className="farmer-registration-container">
-        <Link to="/register" className="farmer-back-link">
-          <ArrowLeft size={16} />
-          Back to Role Selection
-        </Link>
-
-        <section className="farmer-registration-card">
-          <header className="farmer-form-header">
-            <div className="farmer-form-icon">
-              <Sprout size={29} />
-            </div>
-
-            <div>
-              <h1>Farmer Registration</h1>
-              <p>
-                Register your landholding to receive localized demand
-                insights and authentic farm inputs.
-              </p>
-            </div>
-          </header>
-
-          <form onSubmit={handleSubmit}>
-            <div className="farmer-form-grid">
-              <div className="farmer-field">
-                <label htmlFor="fullName">Full Name *</label>
-                <input
-                  id="fullName"
-                  value={form.fullName}
-                  onChange={(e) => updateField('fullName', e.target.value)}
-                  placeholder="Enter your full name"
-                  autoComplete="name"
-                  required
-                />
-              </div>
-
-              <div className="farmer-field">
-                <label htmlFor="mobile">Mobile Number (WhatsApp Enabled) *</label>
-                <input
-                  id="mobile"
-                  type="tel"
-                  value={form.mobile}
-                  onChange={(e) => updateField('mobile', e.target.value)}
-                  placeholder="+91 98765 43210"
-                  autoComplete="tel"
-                  pattern="[+]?[0-9 ]{10,16}"
-                  title="Enter a valid mobile number"
-                  required
-                />
-              </div>
-
-              <div className="farmer-field full-width">
-                <label htmlFor="email">Email Address *</label>
-                <input
-                  id="email"
-                  type="email"
-                  value={form.email}
-                  onChange={(e) => updateField('email', e.target.value)}
-                  placeholder="you@example.com"
-                  autoComplete="email"
-                  required
-                />
-              </div>
-
-              <div className="farmer-field">
-                <label htmlFor="password">Password *</label>
-                <input
-                  id="password"
-                  type="password"
-                  value={form.password}
-                  onChange={(e) => updateField('password', e.target.value)}
-                  minLength={8}
-                  autoComplete="new-password"
-                  placeholder="Minimum 8 characters"
-                  required
-                />
-              </div>
-
-              <div className="farmer-field">
-                <label htmlFor="confirmPassword">Confirm Password *</label>
-                <input
-                  id="confirmPassword"
-                  type="password"
-                  value={form.confirmPassword}
-                  onChange={(e) =>
-                    updateField('confirmPassword', e.target.value)
-                  }
-                  minLength={8}
-                  autoComplete="new-password"
-                  placeholder="Re-enter password"
-                  required
-                />
-              </div>
-            </div>
-
-            <div className="farmer-form-divider" />
-
-            <h2 className="farmer-form-section-title">
-              FARM &amp; LOCATION DETAILS
-            </h2>
-
-            <div className="farmer-form-grid">
-              <div className="farmer-field full-width">
-                <label htmlFor="address">
-                  Residential Address / Survey Number *
-                </label>
-                <input
-                  id="address"
-                  value={form.address}
-                  onChange={(e) => updateField('address', e.target.value)}
-                  placeholder="House number, street or survey number"
-                  autoComplete="street-address"
-                  required
-                />
-              </div>
-
-              <div className="farmer-field">
-                <label htmlFor="village">Village / City *</label>
-                <input
-                  id="village"
-                  value={form.village}
-                  onChange={(e) => updateField('village', e.target.value)}
-                  placeholder="Enter village or city"
-                  required
-                />
-              </div>
-
-              <div className="farmer-field">
-                <label htmlFor="district">District *</label>
-                <input
-                  id="district"
-                  value={form.district}
-                  onChange={(e) => updateField('district', e.target.value)}
-                  placeholder="Enter district"
-                  required
-                />
-              </div>
-
-              <div className="farmer-field">
-                <label htmlFor="state">State *</label>
-                <input
-                  id="state"
-                  value={form.state}
-                  onChange={(e) => updateField('state', e.target.value)}
-                  required
-                />
-              </div>
-
-              <div className="farmer-field">
-                <label htmlFor="landholding">
-                  Total Farm Landholding (Acres) *
-                </label>
-                <input
-                  id="landholding"
-                  type="number"
-                  min="0.01"
-                  step="0.01"
-                  value={form.landholding}
-                  onChange={(e) =>
-                    updateField('landholding', e.target.value)
-                  }
-                  placeholder="e.g. 2.5"
-                  required
-                />
-              </div>
-
-              <div className="farmer-field">
-                <label htmlFor="soil">Primary Soil Classification</label>
-                <select
-                  id="soil"
-                  value={form.soil}
-                  onChange={(e) => updateField('soil', e.target.value)}
-                >
-                  <option value="Black Soil (Regur)">Black Soil (Regur)</option>
-                  <option value="Alluvial Soil">Alluvial Soil</option>
-                  <option value="Red Soil">Red Soil</option>
-                  <option value="Laterite Soil">Laterite Soil</option>
-                  <option value="Sandy Soil">Sandy Soil</option>
-                  <option value="Clay Soil">Clay Soil</option>
-                  <option value="Loamy Soil">Loamy Soil</option>
-                  <option value="Other">Other</option>
-                </select>
-              </div>
-            </div>
-
-            {error && (
-              <p className="registration-error" role="alert">
-                {error}
-              </p>
-            )}
-
-            {success && (
-              <p className="registration-success" role="status">
-                {success}
-              </p>
-            )}
-
-            <button
-              type="submit"
-              className="farmer-submit-button"
-              disabled={loading}
-            >
-              {loading ? 'Creating Account...' : 'Create Farmer Account'}
-              {!loading && <ArrowRight size={17} />}
-            </button>
-          </form>
-
-          <p className="farmer-login-prompt">
-            Already have an account? <Link to="/login">Log in here</Link>
-          </p>
-        </section>
-      </div>
-    </main>
+    <PublicForm title={t("Farmer Registration")} description={t("Create your account to manage your farm profile and crops.")} icon={<Sprout size={24} />} backTo="/register" backLabel={t("Back to registration")}>
+      <form onSubmit={handleSubmit} aria-busy={pending} className="space-y-6">
+        <FormError message={error} />
+        <FormGroup title={t("Personal information")}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormField label={t("Full name")} name="fullName" autoComplete="name" maxLength={100} required />
+            <FormField label={t("Mobile number")} name="mobileNumber" type="tel" autoComplete="tel" pattern="\+?(?:[ ]*[0-9]){10,15}" maxLength={20} placeholder="+91 98220 00000" required />
+          </div>
+          <FormField label={t("Email address")} name="email" type="email" autoComplete="email" maxLength={150} required />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormField label={t("Password")} name="password" type="password" autoComplete="new-password" minLength={8} maxLength={72} required />
+            <FormField label={t("Confirm password")} name="confirmPassword" type="password" autoComplete="new-password" minLength={8} maxLength={72} required />
+          </div>
+        </FormGroup>
+        <FormGroup title={t("Farm location")}>
+          <FormField label={t("Residential address")} name="residentialAddress" autoComplete="street-address" maxLength={255} required />
+          <div className="grid gap-4 sm:grid-cols-3">
+            <FormField label={t("Village or city")} name="village" maxLength={100} required />
+            <FormField label={t("District")} name="district" maxLength={100} required />
+            <FormField label={t("State")} name="state" maxLength={100} required />
+          </div>
+        </FormGroup>
+        <FormGroup title={t("Landholding details")}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormField label={t("Landholding (acres)")} name="landholdingAcres" type="number" min="0.01" step="any" required />
+            <label className="block space-y-1.5">
+              <span className="block text-xs font-semibold text-slate-700">{t("Soil type (optional)")}</span>
+              <select name="soilClassification" className={fieldClass} defaultValue="">
+                <option value="">{t("Select soil type")}</option>
+                {soilTypes.map((soil) => <option key={soil} value={soil}>{t(soil)}</option>)}
+              </select>
+            </label>
+          </div>
+        </FormGroup>
+        <SubmitButton pending={pending} label={t("Create Farmer Account")} pendingLabel={t("Creating account…")} />
+      </form>
+      <p className="mt-6 text-center text-sm text-slate-600">{t("Already registered?")}{' '}<Link to="/login?role=FARMER" className="font-bold text-emerald-700 hover:underline">{t("Sign in")}</Link></p>
+    </PublicForm>
   )
 }

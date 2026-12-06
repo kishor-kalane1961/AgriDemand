@@ -23,6 +23,7 @@ public class ShopRegistrationRequest {
 
     @NotBlank(message = "Mobile number is required")
     @Size(max = 20)
+    @Pattern(regexp = "\\+?(?:[ ]*[0-9]){10,15}", message = "Enter a valid mobile number")
     private String mobileNumber;
 
     @NotBlank(message = "Password is required")

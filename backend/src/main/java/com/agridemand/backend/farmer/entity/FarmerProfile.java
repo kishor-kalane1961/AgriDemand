@@ -38,4 +38,7 @@ public class FarmerProfile {
 
     @Column(length = 100)
     private String soilClassification;
+
+    @Column(length = 50)
+    private String irrigationType;
 }

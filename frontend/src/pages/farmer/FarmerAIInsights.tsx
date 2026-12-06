@@ -1,4 +1,5 @@
-import { useNavigate } from "react-router-dom";
+import { useI18n } from '../../i18n/locale'
+import { Link, useNavigate } from "react-router-dom";
 import "./FarmerAIInsights.css";
 
 interface CropRecommendation {
@@ -186,7 +187,7 @@ const FarmerAIInsights = () => {
       <section className="ai-district-section">
         <div className="ai-district-heading">
           <span aria-hidden="true">♧</span>
-          <h2>How AgriDemand AI Evaluates Your District</h2>
+          <h2>How AgriDemand Evaluates Your District</h2>
         </div>
 
         <p className="ai-district-description">
@@ -219,3 +220,14 @@ const FarmerAIInsights = () => {
 };
 
 export default FarmerAIInsights;
+
+export function FarmerAIComingSoon() {
+  const { t } = useI18n()
+  return (
+    <section className="max-w-2xl space-y-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+      <h1 className="text-2xl font-bold text-slate-900">{t("AI Insights · Coming Soon")}</h1>
+      <p className="text-sm text-slate-600">{t("Demand forecasts and AI recommendations are planned for a future phase.")}</p>
+      <Link to="/farmer/dashboard" className="inline-flex rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-800">{t("Back to Dashboard")}{' '}</Link>
+    </section>
+  )
+}

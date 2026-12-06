@@ -16,7 +16,10 @@ frontend/node_modules/
 **/node_modules/
 frontend/dist/
 **/dist/
-frontend/.vite/
+.vite/
+.cache/
+coverage/
+*.tsbuildinfo
 npm-debug.log*
 yarn-debug.log*
 pnpm-debug.log*
@@ -54,6 +57,9 @@ env/
 # ==============================
 .idea/
 .vscode/
+!/.vscode/
+/.vscode/*
+!/.vscode/launch.json
 *.iml
 
 # ==============================
@@ -70,3 +76,7 @@ Desktop.ini
 logs/
 tmp/
 temp/
+*.tmp
+*.swp
+playwright-report/
+test-results/
