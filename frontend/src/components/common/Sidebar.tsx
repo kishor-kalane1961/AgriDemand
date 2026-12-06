@@ -40,6 +40,8 @@ const navigation = {
     { to: '/admin/categories', label: 'Categories', icon: FolderKanban },
     { to: '/admin/orders', label: 'Orders', icon: Package },
     { to: '/admin/analytics', label: 'Platform Analytics', icon: BarChart3 },
+    { to: '/admin/support-messages', label: 'Support messages', icon: MessageSquare },
+    { to: '/admin/settings', label: 'Settings', icon: Settings },
   ],
 }
 

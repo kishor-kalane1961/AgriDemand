@@ -56,7 +56,8 @@ public class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/farmer/register",
-                                "/api/auth/shop/register", "/api/contact").permitAll()
+                                "/api/auth/shop/register", "/api/contact", "/api/auth/forgot-password",
+                                "/api/auth/resend-otp", "/api/auth/verify-otp", "/api/auth/reset-password").permitAll()
                         .requestMatchers("/api/farmer/**").hasRole("FARMER")
                         .requestMatchers("/api/shop/**").hasRole("SHOP_OWNER")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")

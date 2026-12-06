@@ -6,7 +6,7 @@ import { FormError, FormField, PublicForm, SubmitButton, fieldClass } from '../.
 import { apiRequest } from '../../services/api'
 
 export function ContactPage() {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const { pending, run } = useSubmission()
   const [submitted, setSubmitted] = useState(false)
   const [error, setError] = useState('')
@@ -20,7 +20,7 @@ export function ContactPage() {
         await apiRequest<void>('/api/contact', {
           authenticated: false,
           method: 'POST',
-          body: JSON.stringify(Object.fromEntries(fields)),
+          body: JSON.stringify({ ...Object.fromEntries(fields), language }),
         })
         setSubmitted(true)
       } catch (failure) {

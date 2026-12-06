@@ -49,11 +49,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             String email = claims.getSubject();
             Long userId = claims.get("userId", Long.class);
             String role = claims.get("role", String.class);
+            Long version = claims.get("sessionVersion", Long.class);
 
             if (email != null && claims.getExpiration() != null && userId != null && role != null) {
                 userRepository.findById(userId)
                         .filter(User::isEnabled)
                         .filter(user -> email.equals(user.getEmail()) && role.equals(user.getRole().name()))
+                        .filter(user -> user.getSessionVersion() == (version == null ? 0 : version))
                         .ifPresent(user -> authenticate(user, request));
             }
         } catch (JwtException | IllegalArgumentException exception) {
@@ -65,7 +67,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private void authenticate(User user, HttpServletRequest request) {
         var authentication = UsernamePasswordAuthenticationToken.authenticated(
-                user.getEmail(), null, List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name())));
+                new SessionIdentity(user.getEmail(), user.getSessionVersion()), null,
+                List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name())));
         authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
         SecurityContextHolder.getContext().setAuthentication(authentication);
     }

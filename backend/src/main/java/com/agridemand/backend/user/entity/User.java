@@ -40,6 +40,9 @@ public class User {
     @Column(nullable = false)
     private boolean enabled = true;
 
+    @Column(nullable = false, columnDefinition = "bigint default 0")
+    private long sessionVersion;
+
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 

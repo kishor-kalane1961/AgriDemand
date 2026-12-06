@@ -1,4 +1,5 @@
 import type { AuthUser, LoginResponse } from '../types/auth'
+import type { Locale } from '../i18n/locale'
 import { apiRequest } from './api'
 
 interface RegistrationIdentity {
@@ -9,6 +10,7 @@ interface RegistrationIdentity {
   confirmPassword: string
   district: string
   state: string
+  language?: Locale
 }
 
 interface FarmerRegistrationRequest extends RegistrationIdentity {
@@ -48,4 +50,37 @@ export function registerFarmer(body: FarmerRegistrationRequest) {
 
 export function registerShop(body: ShopRegistrationRequest) {
   return publicPost<string>('/api/auth/shop/register', body)
+}
+
+interface NewPassword {
+  password: string
+  confirmPassword: string
+  language: Locale
+}
+
+export const passwordStrengthMessage = 'Use at least 10 characters, including uppercase and lowercase letters, a number, and a symbol. Maximum 72 UTF-8 bytes.'
+
+export function validateNewPassword(password: string, confirmation: string) {
+  if (password !== confirmation) throw new Error('Passwords do not match.')
+  if ([...password].length < 10 || new TextEncoder().encode(password).length > 72
+      || !/\p{Uppercase}/u.test(password) || !/\p{Lowercase}/u.test(password)
+      || !/\p{Nd}/u.test(password) || !/[^\p{L}\p{Nd}\p{White_Space}\p{Cc}]/u.test(password)) {
+    throw new Error(passwordStrengthMessage)
+  }
+}
+
+export function requestPasswordCode(email: string, language: Locale, resend: boolean) {
+  return publicPost<void>(resend ? '/api/auth/resend-otp' : '/api/auth/forgot-password', { email, language })
+}
+
+export function verifyPasswordCode(email: string, otp: string) {
+  return publicPost<{ resetToken: string }>('/api/auth/verify-otp', { email, otp })
+}
+
+export function resetPassword(body: NewPassword & { email: string; resetToken: string }) {
+  return publicPost<void>('/api/auth/reset-password', body)
+}
+
+export function changePassword(body: NewPassword & { currentPassword: string }) {
+  return apiRequest<void>('/api/auth/change-password', { method: 'POST', body: JSON.stringify(body) })
 }

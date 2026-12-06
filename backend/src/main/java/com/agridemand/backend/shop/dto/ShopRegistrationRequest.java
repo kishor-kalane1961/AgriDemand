@@ -59,6 +59,9 @@ public class ShopRegistrationRequest {
     )
     private String gstin;
 
+    @Pattern(regexp = "en|mr")
+    private String language;
+
     public ShopRegistrationRequest() {
     }
 
@@ -97,4 +100,7 @@ public class ShopRegistrationRequest {
 
     public String getGstin() { return gstin; }
     public void setGstin(String gstin) { this.gstin = gstin; }
+
+    public String getLanguage() { return language; }
+    public void setLanguage(String language) { this.language = language; }
 }

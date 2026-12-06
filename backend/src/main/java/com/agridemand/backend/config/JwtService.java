@@ -27,7 +27,8 @@ public class JwtService {
     public String generateToken(
             Long userId,
             String email,
-            String role) {
+            String role,
+            long sessionVersion) {
 
         Date now = new Date();
         Date expiryDate = new Date(now.getTime() + expiration);
@@ -36,6 +37,7 @@ public class JwtService {
                 .subject(email)
                 .claim("userId", userId)
                 .claim("role", role)
+                .claim("sessionVersion", sessionVersion)
                 .issuedAt(now)
                 .expiration(expiryDate)
                 .signWith(getSigningKey())

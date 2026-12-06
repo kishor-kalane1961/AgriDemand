@@ -3,6 +3,7 @@ package com.agridemand.backend.shop.service;
 import com.agridemand.backend.shop.dto.ShopRegistrationRequest;
 import com.agridemand.backend.shop.entity.ShopProfile;
 import com.agridemand.backend.shop.repository.ShopProfileRepository;
+import com.agridemand.backend.mail.EmailService;
 import com.agridemand.backend.user.entity.User;
 import com.agridemand.backend.user.enums.Role;
 import com.agridemand.backend.user.repository.UserRepository;
@@ -20,14 +21,17 @@ public class ShopRegistrationService {
     private final UserRepository userRepository;
     private final ShopProfileRepository shopProfileRepository;
     private final PasswordEncoder passwordEncoder;
+    private final EmailService emailService;
 
     public ShopRegistrationService(
             UserRepository userRepository,
             ShopProfileRepository shopProfileRepository,
-            PasswordEncoder passwordEncoder) {
+            PasswordEncoder passwordEncoder,
+            EmailService emailService) {
         this.userRepository = userRepository;
         this.shopProfileRepository = shopProfileRepository;
         this.passwordEncoder = passwordEncoder;
+        this.emailService = emailService;
     }
 
     @Transactional
@@ -74,5 +78,6 @@ public class ShopRegistrationService {
                 ShopProfile.VerificationStatus.PENDING);
 
         shopProfileRepository.save(profile);
+        emailService.welcome(user, request.getLanguage());
     }
 }

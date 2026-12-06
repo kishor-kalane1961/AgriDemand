@@ -78,4 +78,12 @@ Start by adding a category from **Admin → Categories**. Shop owners can manage
 
 Set `AGRIDEMAND_TEST_DB_URL`, `AGRIDEMAND_TEST_DB_USERNAME`, and `AGRIDEMAND_TEST_DB_PASSWORD` for a disposable MySQL schema on loopback whose name ends in `_test`. Run `mvnw.cmd test` from `backend/`. Integration tests are skipped without the isolated datasource and generate their own JWT signing key and synthetic accounts.
 
-The contact form saves messages to `contact_messages`. Email password recovery requires a delivery integration.
+## Email, password recovery, and support
+
+Use the official Gmail account `agridemand207@gmail.com`. Enable 2-Step Verification and generate a Gmail App Password. In the Git-ignored `backend/.env`, set `APP_MAIL_ENABLED=true`, `MAIL_USERNAME=agridemand207@gmail.com`, `MAIL_APP_PASSWORD` to the App Password without spaces, and `APP_FRONTEND_URL` to the browser-facing frontend URL. The local profile reads this file. Deployments can supply the same environment variables directly. The application uses `smtp.gmail.com:587` with required STARTTLS. [Gmail SMTP settings](https://support.google.com/mail/answer/7104828) · [Google App Passwords](https://support.google.com/accounts/answer/185833)
+
+The additive schema includes `users.session_version`, status and language metadata on `contact_messages`, and the `password_recovery`, `password_rate_limits`, and `contact_replies` tables. Obtain approval before starting this backend against an existing non-test schema. The existing Hibernate `ddl-auto=update` setting applies the additive changes at startup. Legacy JWTs remain valid for unchanged accounts until expiry. Password updates invalidate all JWTs for that account.
+
+For a manual check, use approved test recipient addresses. Register a Farmer and a Shop Owner and check the welcome messages. Submit Contact Support and verify the acknowledgement, then use **Admin → Support messages** to search, reply, and resolve it. From login, request an OTP and reset the password, then check that the old password and any existing session are rejected. Use **Settings → Change password** for each role. Try both site languages and a narrow viewport.
+
+Email sends happen after commit in a bounded in-process queue. Admin reply history shows queued, sent, or failed delivery. A restart can interrupt queued delivery, and SMTP acceptance does not confirm inbox delivery. Password endpoint limits use the connection IP and hashed email, so clients behind a shared reverse proxy may share its IP limit.

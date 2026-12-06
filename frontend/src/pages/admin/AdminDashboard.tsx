@@ -22,6 +22,7 @@ export function AdminDashboard() {
       <DashboardHero title={t("Admin Dashboard")} description={t("Platform accounts, catalog and transactions")} tone="admin">
         <Link to="/admin/shop-verification" className={heroLink}>{t("Review Shop Applications")}</Link>
         <Link to="/admin/analytics" className={heroLink}>{t("Platform Analytics")}</Link>
+        <Link to="/admin/support-messages" className={heroLink}>{t("Support messages")}</Link>
       </DashboardHero>
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label={t("Platform summary")}>
         <SummaryCard label={t("Total Farmers")} value={countAll(farmer)} detail={accountDetail(farmer)} icon={Users} to="/admin/farmers" />

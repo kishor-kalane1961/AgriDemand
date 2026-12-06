@@ -18,7 +18,8 @@ export function LoginPage() {
   const { user, signIn } = useAuth()
   const location = useLocation()
   const [query] = useSearchParams()
-  const state: { from?: string; role?: Role; registrationMessage?: string } | null = location.state
+  const state: { from?: string; role?: Role; registrationMessage?: string; passwordMessage?: string } | null = location.state
+  const notice = state?.passwordMessage ?? state?.registrationMessage
   const roleHint = state?.role ?? query.get('role')
   const [selectedRole, setSelectedRole] = useState<Role>(isRole(roleHint) ? roleHint : 'FARMER')
   const [showPassword, setShowPassword] = useState(false)
@@ -63,8 +64,8 @@ export function LoginPage() {
             </button>
           ))}
         </div>
-        {state?.registrationMessage && (
-          <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{t(state.registrationMessage)}</p>
+        {notice && (
+          <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{t(notice)}</p>
         )}
         <form onSubmit={handleSubmit} aria-busy={pending} className="space-y-4">
           <FormError message={error} />
