@@ -5,11 +5,14 @@ import com.agridemand.backend.farmer.dto.FarmerProfileUpdateRequest;
 import com.agridemand.backend.farmer.entity.FarmerProfile;
 import com.agridemand.backend.farmer.repository.FarmerProfileRepository;
 import com.agridemand.backend.user.entity.User;
+import com.agridemand.backend.user.enums.Role;
 import com.agridemand.backend.user.repository.UserRepository;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class FarmerProfileService {
@@ -33,10 +36,9 @@ public class FarmerProfileService {
         FarmerProfile profile = farmerProfileRepository
                 .findByUserId(user.getId())
                 .orElseThrow(() ->
-                        new IllegalArgumentException(
-                                "Farmer profile not found"));
+                        new ResponseStatusException(HttpStatus.NOT_FOUND, "Farmer profile not found"));
 
-        return toResponse(user, profile);
+        return FarmerProfileResponse.from(user, profile);
     }
 
     @Transactional
@@ -54,8 +56,7 @@ public class FarmerProfileService {
         FarmerProfile profile = farmerProfileRepository
                 .findByUserId(user.getId())
                 .orElseThrow(() ->
-                        new IllegalArgumentException(
-                                "Farmer profile not found"));
+                        new ResponseStatusException(HttpStatus.NOT_FOUND, "Farmer profile not found"));
 
         // Validate required fields
         String fullName = requireText(
@@ -99,11 +100,10 @@ public class FarmerProfileService {
                 normalizeOptionalText(
                         request.getSoilClassification()));
 
-        /*
-         * Both entities are managed by the current transaction.
-         * JPA dirty checking persists their changes at commit.
-         */
-        return toResponse(user, profile);
+        if (request.hasIrrigationType()) {
+            profile.setIrrigationType(normalizeOptionalText(request.getIrrigationType()));
+        }
+        return FarmerProfileResponse.from(user, profile);
     }
 
     private User getAuthenticatedFarmer(String email) {
@@ -113,32 +113,13 @@ public class FarmerProfileService {
                         new IllegalArgumentException(
                                 "User not found"));
 
-        if (user.getRole() == null
-                || !"FARMER".equals(user.getRole().name())) {
+        if (user.getRole() != Role.FARMER) {
 
             throw new AccessDeniedException(
                     "Only farmers can access this profile");
         }
 
         return user;
-    }
-
-    private FarmerProfileResponse toResponse(
-            User user,
-            FarmerProfile profile) {
-
-        return new FarmerProfileResponse(
-                user.getId(),
-                user.getFullName(),
-                user.getEmail(),
-                user.getMobileNumber(),
-                profile.getResidentialAddress(),
-                profile.getVillage(),
-                profile.getDistrict(),
-                profile.getState(),
-                profile.getLandholdingAcres(),
-                profile.getSoilClassification()
-        );
     }
 
     private String requireText(String value, String fieldName) {

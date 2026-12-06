@@ -1,2 +1,81 @@
-# AgriDemand
-Smart Farmer–Agri Shop Management and Demand Forecasting System
+# AgriDemand AI
+
+Smart farmer and agricultural shop management. The application uses React and TypeScript, Spring Boot, MySQL, and JWT authentication.
+
+## Local configuration
+
+Use Java 17 for the backend, a running local MySQL server, and Node.js 20.19+ on the 20.x line or 22.12+ for the frontend.
+
+Keep backend settings in `backend/.env`. Retain the existing file if it is already configured. For a new checkout, run this from the repository root in PowerShell.
+
+```powershell
+if (-not (Test-Path backend/.env)) {
+    Copy-Item backend/.env.example backend/.env
+}
+```
+
+Replace the placeholders with the existing local MySQL credentials and JWT signing key. Use Java properties syntax with one `KEY=value` per line and enter values without surrounding quotes. Spring loads `backend/.env` when the `local` profile is active and the working directory is the repository root or `backend/`. Operating system environment variables can override file values. Git ignores the actual credential file.
+
+| Setting | Purpose |
+| --- | --- |
+| `DB_USERNAME`, `DB_PASSWORD` | Required MySQL account credentials. |
+| `JWT_SECRET` | Required Base64-encoded HMAC signing key with at least 32 decoded bytes. Reuse the existing key so previously issued tokens can still be verified. |
+| `DB_URL` | JDBC URL. Defaults to `jdbc:mysql://localhost:3306/agridemand_db`. |
+| `JWT_EXPIRATION_MS` | Access-token lifetime. Defaults to 24 hours. |
+| `PORT` | Backend port. Defaults to `8080` with the local profile bound to loopback. |
+| `CORS_ALLOWED_ORIGINS` | Comma-separated frontend origins. Defaults to localhost and 127.0.0.1 on port 5173. |
+| `VITE_API_BASE_URL` | Frontend-only API origin in `frontend/.env`. Use `http://localhost:8080` for local development. An empty value uses the frontend origin. API paths already include `/api`. |
+
+## Start on Windows
+
+From the repository root, start the backend in a PowerShell terminal.
+
+```powershell
+Set-Location backend
+.\mvnw.cmd "-Dspring-boot.run.profiles=local" spring-boot:run
+```
+
+If Maven is installed and the wrapper distribution is unavailable, run this from `backend/`.
+
+```powershell
+mvn.cmd "-Dspring-boot.run.profiles=local" spring-boot:run
+```
+
+In a separate PowerShell terminal at the repository root, start the frontend.
+
+```powershell
+Set-Location frontend
+npm ci
+npm run dev
+```
+
+Open `http://localhost:5173/login`. A request to `http://localhost:8080/api/auth/session` before login should return HTTP 401. After login, the same endpoint accepts the bearer token and returns the account identity.
+
+Run `npm run build` from `frontend/` to type-check and create the production bundle. The production host should serve the application's HTML entry point for direct dashboard routes.
+
+## Start from VS Code
+
+Open the repository root with the Debugger for Java extension available. Open **Run and Debug**, select **AgriDemand Backend (local)**, and press **F5**. The shared launch configuration starts the backend from `backend/` and activates the `local` profile. Use either the VS Code launch or the PowerShell backend command for port 8080.
+
+## Phase 3 profiles and accounts
+
+Phase 3 adds two nullable MySQL columns through the existing Hibernate `ddl-auto=update` configuration.
+
+| Table | Column | Type |
+| --- | --- | --- |
+| `farmer_profiles` | `irrigation_type` | `VARCHAR(50)` |
+| `shop_profiles` | `verification_notes` | `VARCHAR(500)` |
+
+Both profiles retain their existing one-to-one links to `users.id`. Crop records retain the existing foreign key to `users.id`. Shop verification decisions and account activation are separate. An administrator can make a verification decision for a pending shop. Editing shop details preserves the verification decision, and deactivation does not remove any records.
+
+## Phase 4 catalog and inventory
+
+Hibernate creates two additive tables via the existing `ddl-auto=update` configuration. `product_categories` stores unique category names. `products` stores catalog details, prices, expiry dates and inventory quantities, with foreign keys to `product_categories.id` and `shop_profiles.id`. The catalog and inventory share the product row. Categories in use cannot be deleted.
+
+Start by adding a category from **Admin → Categories**. Shop owners can manage their own products and stock from **Products**, **Inventory**, **Low Stock**, and **Expiry Tracking**. Farmers can browse the catalog and open product details. Expired products stay in inventory for review and are excluded from the farmer catalog.
+
+## Integration tests
+
+Set `AGRIDEMAND_TEST_DB_URL`, `AGRIDEMAND_TEST_DB_USERNAME`, and `AGRIDEMAND_TEST_DB_PASSWORD` for a disposable MySQL schema on loopback whose name ends in `_test`. Run `mvnw.cmd test` from `backend/`. Integration tests are skipped without the isolated datasource and generate their own JWT signing key and synthetic accounts.
+
+The contact form saves messages to `contact_messages`. Email password recovery requires a delivery integration.

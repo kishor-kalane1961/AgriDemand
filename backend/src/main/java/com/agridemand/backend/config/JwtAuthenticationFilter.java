@@ -1,6 +1,9 @@
 package com.agridemand.backend.config;
 
+import com.agridemand.backend.user.entity.User;
+import com.agridemand.backend.user.repository.UserRepository;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -19,9 +22,11 @@ import java.util.List;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
+    private final UserRepository userRepository;
 
-    public JwtAuthenticationFilter(JwtService jwtService) {
+    public JwtAuthenticationFilter(JwtService jwtService, UserRepository userRepository) {
         this.jwtService = jwtService;
+        this.userRepository = userRepository;
     }
 
     @Override
@@ -33,48 +38,35 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         String authHeader = request.getHeader("Authorization");
 
-        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+        if (authHeader == null || !authHeader.regionMatches(true, 0, "Bearer ", 0, 7)
+                || SecurityContextHolder.getContext().getAuthentication() != null) {
             filterChain.doFilter(request, response);
             return;
         }
 
-        String token = authHeader.substring(7);
-
         try {
-            Claims claims = jwtService.extractClaims(token);
+            Claims claims = jwtService.extractClaims(authHeader.substring(7));
             String email = claims.getSubject();
+            Long userId = claims.get("userId", Long.class);
             String role = claims.get("role", String.class);
 
-            if (email != null
-                    && role != null
-                    && SecurityContextHolder.getContext()
-                    .getAuthentication() == null) {
-
-                if (jwtService.isTokenValid(token, email)) {
-
-                    UsernamePasswordAuthenticationToken authentication =
-                            new UsernamePasswordAuthenticationToken(
-                                    email,
-                                    null,
-                                    List.of(new SimpleGrantedAuthority(
-                                            "ROLE_" + role))
-                            );
-
-                    authentication.setDetails(
-                            new WebAuthenticationDetailsSource()
-                                    .buildDetails(request));
-
-                    SecurityContextHolder.getContext()
-                            .setAuthentication(authentication);
-                }
+            if (email != null && claims.getExpiration() != null && userId != null && role != null) {
+                userRepository.findById(userId)
+                        .filter(User::isEnabled)
+                        .filter(user -> email.equals(user.getEmail()) && role.equals(user.getRole().name()))
+                        .ifPresent(user -> authenticate(user, request));
             }
-
-        } catch (io.jsonwebtoken.JwtException
-                 | IllegalArgumentException exception) {
-
+        } catch (JwtException | IllegalArgumentException exception) {
             SecurityContextHolder.clearContext();
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private void authenticate(User user, HttpServletRequest request) {
+        var authentication = UsernamePasswordAuthenticationToken.authenticated(
+                user.getEmail(), null, List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name())));
+        authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+        SecurityContextHolder.getContext().setAuthentication(authentication);
     }
 }

@@ -3,11 +3,14 @@ package com.agridemand.backend.user.service;
 import com.agridemand.backend.config.JwtService;
 import com.agridemand.backend.user.dto.LoginRequest;
 import com.agridemand.backend.user.dto.LoginResponse;
+import com.agridemand.backend.user.dto.SessionResponse;
 import com.agridemand.backend.user.entity.User;
 import com.agridemand.backend.user.repository.UserRepository;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+
+import java.util.Locale;
 
 @Service
 public class AuthService {
@@ -28,7 +31,7 @@ public class AuthService {
 
     public LoginResponse login(LoginRequest request) {
 
-        String email = request.getEmail().trim().toLowerCase();
+        String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
 
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() ->
@@ -62,4 +65,13 @@ public class AuthService {
                 user.getRole().name()
         );
     }
+
+    public SessionResponse getSession(String email) {
+        User user = userRepository.findByEmail(email)
+                .filter(User::isEnabled)
+                .orElseThrow(() -> new BadCredentialsException("Authentication required"));
+
+        return new SessionResponse(user.getId(), user.getFullName(), user.getEmail(), user.getRole());
+    }
+
 }

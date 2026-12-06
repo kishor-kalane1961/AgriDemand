@@ -127,15 +127,7 @@ public class FarmerCropService {
             );
         }
 
-        if (request.getVariety() == null
-                || request.getVariety().isBlank()) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Crop variety is required"
-            );
-        }
-
-        if (!List.of("Kharif", "Rabi", "Zaid")
+        if (request.getSeason() == null || !List.of("Kharif", "Rabi", "Zaid")
                 .contains(request.getSeason())) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -143,10 +135,12 @@ public class FarmerCropService {
             );
         }
 
-        if (!List.of(
+        if (request.getStage() == null || !List.of(
                 "Sowing",
+                "Germination",
                 "Vegetative",
                 "Flowering",
+                "Maturity",
                 "Harvesting"
         ).contains(request.getStage())) {
             throw new ResponseStatusException(
@@ -180,7 +174,7 @@ public class FarmerCropService {
             );
         }
 
-        if (!List.of("Excellent", "Good", "Average", "Poor")
+        if (request.getHealth() == null || !List.of("Excellent", "Good", "Average", "Poor", "Attention Needed")
                 .contains(request.getHealth())) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -194,7 +188,7 @@ public class FarmerCropService {
             FarmerCropRequest request) {
 
         crop.setCropName(request.getName().trim());
-        crop.setSeedVariety(request.getVariety().trim());
+        crop.setSeedVariety(request.getVariety() == null ? "" : request.getVariety().trim());
         crop.setSeason(request.getSeason());
         crop.setCropStage(request.getStage());
         crop.setFarmAreaAcres(request.getLandArea());

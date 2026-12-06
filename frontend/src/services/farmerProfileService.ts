@@ -11,6 +11,7 @@ export interface FarmerProfile {
   state: string;
   landholdingAcres: number;
   soilClassification: string | null;
+  irrigationType: string | null;
 }
 
 export interface FarmerProfileUpdateRequest {
@@ -22,20 +23,19 @@ export interface FarmerProfileUpdateRequest {
   state: string;
   landholdingAcres: number;
   soilClassification: string | null;
+  irrigationType: string | null;
 }
 
 /**
  * Fetch the authenticated farmer's profile.
  */
-export function getMyFarmerProfile(
-  token?: string
-): Promise<FarmerProfile> {
+export function getMyFarmerProfile(signal?: AbortSignal): Promise<FarmerProfile> {
   return apiRequest<FarmerProfile>(
     "/api/farmer/me",
     {
       method: "GET",
-    },
-    token
+      signal,
+    }
   );
 }
 
@@ -43,15 +43,13 @@ export function getMyFarmerProfile(
  * Update the authenticated farmer's profile.
  */
 export function updateMyFarmerProfile(
-  profile: FarmerProfileUpdateRequest,
-  token?: string
+  profile: FarmerProfileUpdateRequest
 ): Promise<FarmerProfile> {
   return apiRequest<FarmerProfile>(
     "/api/farmer/me",
     {
       method: "PUT",
       body: JSON.stringify(profile),
-    },
-    token
+    }
   );
 }

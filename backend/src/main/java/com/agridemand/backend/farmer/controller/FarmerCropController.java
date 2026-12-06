@@ -4,6 +4,7 @@ import com.agridemand.backend.farmer.dto.FarmerCropRequest;
 import com.agridemand.backend.farmer.dto.FarmerCropResponse;
 import com.agridemand.backend.farmer.service.FarmerCropService;
 
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -34,7 +35,7 @@ public class FarmerCropController {
     @ResponseStatus(HttpStatus.CREATED)
     public FarmerCropResponse addCrop(
             Authentication authentication,
-            @RequestBody FarmerCropRequest request) {
+            @Valid @RequestBody FarmerCropRequest request) {
 
         return farmerCropService.addCrop(
                 authentication.getName(),
@@ -46,7 +47,7 @@ public class FarmerCropController {
     public FarmerCropResponse updateCrop(
             Authentication authentication,
             @PathVariable Long id,
-            @RequestBody FarmerCropRequest request) {
+            @Valid @RequestBody FarmerCropRequest request) {
 
         return farmerCropService.updateCrop(
                 authentication.getName(),

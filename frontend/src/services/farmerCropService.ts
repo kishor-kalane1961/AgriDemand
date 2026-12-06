@@ -5,11 +5,11 @@ export interface Crop {
   name: string;
   variety: string;
   season: "Kharif" | "Rabi" | "Zaid";
-  stage: "Sowing" | "Vegetative" | "Flowering" | "Harvesting";
+  stage: "Sowing" | "Germination" | "Vegetative" | "Flowering" | "Maturity" | "Harvesting";
   landArea: number;
   sowingDate: string;
   expectedHarvest: string;
-  health: "Excellent" | "Good" | "Average" | "Poor";
+  health: "Excellent" | "Good" | "Attention Needed" | "Average" | "Poor";
 }
 
 export interface CropRequest {
@@ -35,14 +35,6 @@ interface CropApiResponse {
   health: Crop["health"];
 }
 
-function getToken(): string | undefined {
-  return (
-    localStorage.getItem("token") ??
-    sessionStorage.getItem("token") ??
-    undefined
-  );
-}
-
 function mapCrop(crop: CropApiResponse): Crop {
   return {
     ...crop,
@@ -50,11 +42,10 @@ function mapCrop(crop: CropApiResponse): Crop {
   };
 }
 
-export async function getMyCrops(): Promise<Crop[]> {
+export async function getMyCrops(signal?: AbortSignal): Promise<Crop[]> {
   const crops = await apiRequest<CropApiResponse[]>(
     "/api/farmer/crops",
-    { method: "GET" },
-    getToken()
+    { method: "GET", signal }
   );
 
   return crops.map(mapCrop);
@@ -68,8 +59,7 @@ export async function addCrop(
     {
       method: "POST",
       body: JSON.stringify(crop),
-    },
-    getToken()
+    }
   );
 
   return mapCrop(saved);
@@ -84,8 +74,7 @@ export async function updateCrop(
     {
       method: "PUT",
       body: JSON.stringify(crop),
-    },
-    getToken()
+    }
   );
 
   return mapCrop(saved);
@@ -94,7 +83,6 @@ export async function updateCrop(
 export async function deleteCrop(id: string): Promise<void> {
   await apiRequest<void>(
     `/api/farmer/crops/${id}`,
-    { method: "DELETE" },
-    getToken()
+    { method: "DELETE" }
   );
 }

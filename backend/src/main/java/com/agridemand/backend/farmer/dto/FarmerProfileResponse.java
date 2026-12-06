@@ -1,6 +1,7 @@
 package com.agridemand.backend.farmer.dto;
 
-import java.math.BigDecimal;
+import com.agridemand.backend.farmer.entity.FarmerProfile;
+import com.agridemand.backend.user.entity.User;
 
 public class FarmerProfileResponse {
 
@@ -15,6 +16,7 @@ public class FarmerProfileResponse {
     private String state;
     private Double landholdingAcres;
     private String soilClassification;
+    private String irrigationType;
 
     public FarmerProfileResponse() {
     }
@@ -121,5 +123,17 @@ public class FarmerProfileResponse {
 
     public void setSoilClassification(String soilClassification) {
         this.soilClassification = soilClassification;
+    }
+
+    public String getIrrigationType() {
+        return irrigationType;
+    }
+
+    public static FarmerProfileResponse from(User user, FarmerProfile profile) {
+        var response = new FarmerProfileResponse(user.getId(), user.getFullName(), user.getEmail(),
+                user.getMobileNumber(), profile.getResidentialAddress(), profile.getVillage(),
+                profile.getDistrict(), profile.getState(), profile.getLandholdingAcres(), profile.getSoilClassification());
+        response.irrigationType = profile.getIrrigationType();
+        return response;
     }
 }
