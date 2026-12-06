@@ -32,14 +32,16 @@ From the repository root, start the backend in a PowerShell terminal.
 
 ```powershell
 Set-Location backend
-.\mvnw.cmd "-Dspring-boot.run.profiles=local" spring-boot:run
+mvn spring-boot:run
 ```
 
-If Maven is installed and the wrapper distribution is unavailable, run this from `backend/`.
+If Maven is unavailable on your PATH, use the included wrapper from `backend/`.
 
 ```powershell
-mvn.cmd "-Dspring-boot.run.profiles=local" spring-boot:run
+.\mvnw.cmd spring-boot:run
 ```
+
+The Maven run goal defaults to `local` and loads `backend/.env`. To select another profile, run `mvn "-Dspring-boot.run.profiles=your-profile" spring-boot:run`. Packaged deployments select their own profiles through Spring Boot's runtime configuration.
 
 In a separate PowerShell terminal at the repository root, start the frontend.
 
@@ -66,7 +68,7 @@ Phase 3 adds two nullable MySQL columns through the existing Hibernate `ddl-auto
 | `farmer_profiles` | `irrigation_type` | `VARCHAR(50)` |
 | `shop_profiles` | `verification_notes` | `VARCHAR(500)` |
 
-Both profiles retain their existing one-to-one links to `users.id`. Crop records retain the existing foreign key to `users.id`. Shop verification decisions and account activation are separate. An administrator can make a verification decision for a pending shop. Editing shop details preserves the verification decision, and deactivation does not remove any records.
+Both profiles retain their existing one-to-one links to `users.id`. Crop records retain the existing foreign key to `users.id`. Shop verification decisions and account activation are separate. Shop Owners must be approved and enabled to sign in or use protected APIs. An administrator can make a verification decision for a pending shop. Editing shop details preserves the verification decision, and deactivation does not remove any records.
 
 ## Phase 4 catalog and inventory
 
