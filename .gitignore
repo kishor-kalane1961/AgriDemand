@@ -80,3 +80,6 @@ temp/
 *.swp
 playwright-report/
 test-results/
+
+# Project source exports and backups
+AgriDemand*.zip
