@@ -1,5 +1,6 @@
 package com.agridemand.backend.config;
 
+import com.agridemand.backend.shop.service.ShopSignInPolicy;
 import com.agridemand.backend.user.entity.User;
 import com.agridemand.backend.user.repository.UserRepository;
 import io.jsonwebtoken.Claims;
@@ -23,10 +24,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final UserRepository userRepository;
+    private final ShopSignInPolicy shopSignIn;
 
-    public JwtAuthenticationFilter(JwtService jwtService, UserRepository userRepository) {
+    public JwtAuthenticationFilter(JwtService jwtService, UserRepository userRepository, ShopSignInPolicy shopSignIn) {
         this.jwtService = jwtService;
         this.userRepository = userRepository;
+        this.shopSignIn = shopSignIn;
     }
 
     @Override
@@ -56,6 +59,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         .filter(User::isEnabled)
                         .filter(user -> email.equals(user.getEmail()) && role.equals(user.getRole().name()))
                         .filter(user -> user.getSessionVersion() == (version == null ? 0 : version))
+                        .filter(user -> shopSignIn.denialReason(user).isEmpty())
                         .ifPresent(user -> authenticate(user, request));
             }
         } catch (JwtException | IllegalArgumentException exception) {

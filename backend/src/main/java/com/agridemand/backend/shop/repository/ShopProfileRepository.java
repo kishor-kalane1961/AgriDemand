@@ -1,6 +1,7 @@
 package com.agridemand.backend.shop.repository;
 
 import com.agridemand.backend.shop.entity.ShopProfile;
+import com.agridemand.backend.shop.entity.ShopProfile.VerificationStatus;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -15,6 +16,9 @@ public interface ShopProfileRepository
         extends JpaRepository<ShopProfile, Long> {
 
     Optional<ShopProfile> findByUserId(Long userId);
+
+    @Query("select shop.verificationStatus from ShopProfile shop where shop.user.id = :userId")
+    Optional<VerificationStatus> findVerificationStatusByUserId(@Param("userId") Long userId);
 
     List<ShopProfile> findByUserIdIn(Collection<Long> userIds);
 

@@ -67,7 +67,8 @@ export function ShopVerificationPage() {
                     </div>
                     <VerificationBadge status={profile.verificationStatus} />
                   </div>
-                  <dl className="grid gap-4 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-3">
+                  <dl className="grid gap-4 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-2 xl:grid-cols-4">
+                    <div className="min-w-0"><dt className="text-xs text-slate-500">{t("Business email")}</dt><dd className="break-all">{account.email}</dd></div>
                     <div><dt className="text-xs text-slate-500">{t("Dealer license")}</dt><dd className="break-words font-semibold">{profile.dealerLicenseNumber}</dd></div>
                     <div><dt className="text-xs text-slate-500">GSTIN</dt><dd>{profile.gstin || t('Not specified')}</dd></div>
                     <div><dt className="text-xs text-slate-500">{t("Shop address")}</dt><dd>{[profile.shopAddress, profile.city, profile.district, profile.state].join(', ')}</dd></div>

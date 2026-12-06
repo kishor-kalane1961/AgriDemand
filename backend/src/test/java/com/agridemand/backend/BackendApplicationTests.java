@@ -44,6 +44,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
@@ -160,7 +161,7 @@ class BackendApplicationTests {
 
         var admin = login(createAccount(Role.ADMIN, true).getEmail());
         var farmer = login(createAccount(Role.FARMER, true).getEmail());
-        var shop = login(createAccount(Role.SHOP_OWNER, true).getEmail());
+        var shop = login(createApprovedShop("Support role test shop"));
         String path = "/api/admin/support-messages";
         assertEquals(401, get(path, null).statusCode());
         assertEquals(403, get(path, farmer.getToken()).statusCode());
@@ -305,7 +306,8 @@ class BackendApplicationTests {
                 "confirmPassword", newPassword())).statusCode());
 
         for (Role role : Role.values()) {
-            String email = createAccount(role, true).getEmail();
+            String email = role == Role.SHOP_OWNER ? createApprovedShop("Password change test shop")
+                    : createAccount(role, true).getEmail();
             String jwt = login(email).getToken();
             String replacement = newPassword();
             String path = prefix + "change-password";
@@ -395,20 +397,35 @@ class BackendApplicationTests {
     }
 
     @Test
-    void registersAndAuthenticatesShopOwnerWithPendingVerification() throws Exception {
+    void persistsShopRegistrationAndQueuesAllDetailsWhileLoginIsPending() throws Exception {
         String email = newEmail();
-        var registration = new java.util.HashMap<String, Object>(Map.of(
-                "fullName", "Phase Two Shop Owner", "email", email, "mobileNumber", "9876543210",
-                "password", PASSWORD, "confirmPassword", PASSWORD, "shopName", "Phase Two Test Shop",
-                "shopAddress", "Test market", "city", "Pune", "district", "Pune", "state", "Maharashtra"));
-        registration.put("dealerLicenseNumber", "TEST-" + UUID.randomUUID());
+        var registration = shopRegistration(email, "Pending review test shop");
+        registration.put("gstin", "27AABCU9603R1ZX");
         assertEquals(201, post("/api/auth/shop/register", registration).statusCode());
-        var login = login(email);
-        assertEquals("SHOP_OWNER", login.getRole());
-        var profile = get("/api/shop/me", login.getToken());
-        assertEquals(200, profile.statusCode());
-        assertEquals("PENDING", json.readTree(profile.body()).path("verificationStatus").asText());
-        assertEquals(403, get("/api/farmer/crops", login.getToken()).statusCode());
+        assertTrue(awaitMail(message -> email.equals(message.to())).html().contains("verification is pending"));
+        var owner = userRepository.findByEmail(email).orElseThrow();
+        assertEquals(Role.SHOP_OWNER, owner.getRole());
+        assertTrue(owner.isEnabled());
+        assertEquals("PENDING", shopStatus(owner.getId()));
+
+        var admin = login(createAccount(Role.ADMIN, true).getEmail());
+        var directory = get("/api/admin/shops", admin.getToken());
+        assertEquals(200, directory.statusCode());
+        var account = java.util.stream.StreamSupport.stream(json.readTree(directory.body()).spliterator(), false)
+                .filter(row -> row.path("userId").asLong() == owner.getId())
+                .findFirst().orElseThrow();
+        assertEquals("PENDING", account.path("profile").path("verificationStatus").asText());
+        for (String field : List.of("email", "fullName", "mobileNumber")) {
+            assertEquals(registration.get(field), account.path(field).asText(), field);
+        }
+        for (String field : List.of("shopName", "shopAddress", "city", "district", "state", "dealerLicenseNumber", "gstin")) {
+            assertEquals(registration.get(field), account.path("profile").path(field).asText(), field);
+        }
+        assertFalse(account.has("password"));
+        assertFalse(account.path("profile").has("password"));
+        assertShopLoginDenied(email, 403, "Your account is pending admin verification.");
+        assertEquals(401, post("/api/auth/login", Map.of("email", email, "password", "Incorrect123")).statusCode());
+        assertEquals(401, get("/api/shop/dashboard", null).statusCode());
     }
 
     @Test
@@ -549,9 +566,9 @@ class BackendApplicationTests {
 
     @Test
     void updatesOnlyTheShopOwnersProfileWithoutChangingVerification() throws Exception {
-        String email = createShop("Owner profile test");
+        String email = createApprovedShop("Owner profile test");
         var owner = login(email);
-        var other = login(createShop("Other profile test"));
+        var other = login(createApprovedShop("Other profile test"));
         var farmer = login(createFarmer());
         var update = new java.util.HashMap<String, Object>(Map.of(
                 "fullName", "Edited owner", "mobileNumber", "9876543210", "shopName", "Edited shop",
@@ -563,7 +580,7 @@ class BackendApplicationTests {
         var saved = json.readTree(get("/api/shop/me", login(email).getToken()).body());
         assertEquals("Edited shop", saved.path("shopName").asText());
         assertEquals("27AABCU9603R1ZX", saved.path("gstin").asText());
-        assertEquals("PENDING", saved.path("verificationStatus").asText());
+        assertEquals("APPROVED", saved.path("verificationStatus").asText());
         var otherProfile = json.readTree(get("/api/shop/me?userId=" + owner.getUserId(), other.getToken()).body());
         assertEquals(other.getUserId(), otherProfile.path("userId").asLong());
         assertEquals("Other profile test", otherProfile.path("shopName").asText());
@@ -575,7 +592,7 @@ class BackendApplicationTests {
     void listsAccountDetailsAndPersistsAdminActivationForBothRoles() throws Exception {
         var admin = login(createAccount(Role.ADMIN, true).getEmail());
         var farmer = login(createFarmer());
-        var shop = login(createShop("Directory status test"));
+        var shop = login(createApprovedShop("Directory status test"));
         for (String directory : new String[]{"farmers", "shops"}) {
             LoginResponse account = directory.equals("farmers") ? farmer : shop;
             String list = "/api/admin/" + directory;
@@ -611,11 +628,18 @@ class BackendApplicationTests {
     @Test
     void recordsShopVerificationDecisionsAndKeepsActivationSeparate() throws Exception {
         var admin = login(createAccount(Role.ADMIN, true).getEmail());
-        var accepted = login(createShop("Approved test shop"));
-        var rejected = login(createShop("Rejected test shop"));
-        String approve = "/api/admin/shops/" + accepted.getUserId() + "/verify";
-        String reject = "/api/admin/shops/" + rejected.getUserId() + "/verify";
-        assertEquals(403, send("PUT", approve, accepted.getToken(), Map.of("status", "APPROVED")).statusCode());
+        var farmer = login(createFarmer());
+        var other = login(createApprovedShop("Existing approved shop"));
+        String accepted = createShop("Approved test shop");
+        String rejected = createShop("Rejected test shop");
+        long acceptedId = userRepository.findByEmail(accepted).orElseThrow().getId();
+        long rejectedId = userRepository.findByEmail(rejected).orElseThrow().getId();
+        String approve = "/api/admin/shops/" + acceptedId + "/verify";
+        String reject = "/api/admin/shops/" + rejectedId + "/verify";
+        for (String token : List.of(farmer.getToken(), other.getToken())) {
+            assertEquals(403, get("/api/admin/shops", token).statusCode());
+            assertEquals(403, send("PUT", approve, token, Map.of("status", "APPROVED")).statusCode());
+        }
         assertEquals(400, send("PUT", approve, admin.getToken(), Map.of("status", "PENDING")).statusCode());
         assertEquals(400, send("PUT", reject, admin.getToken(), Map.of("status", "REJECTED", "notes", "  ")).statusCode());
 
@@ -623,18 +647,75 @@ class BackendApplicationTests {
         assertEquals(200, send("PUT", reject, admin.getToken(),
                 Map.of("status", "REJECTED", "notes", "Dealer license requires correction")).statusCode());
         assertEquals(409, send("PUT", approve, admin.getToken(), Map.of("status", "APPROVED")).statusCode());
-        assertEquals("APPROVED", json.readTree(get("/api/shop/me", accepted.getToken()).body()).path("verificationStatus").asText());
-        var declined = json.readTree(get("/api/shop/me", rejected.getToken()).body());
+        assertEquals("APPROVED", shopStatus(acceptedId));
+        assertEquals("REJECTED", shopStatus(rejectedId));
+        var approvedLogin = login(accepted);
+        assertEquals("SHOP_OWNER", approvedLogin.getRole());
+        for (String path : List.of("/api/auth/session", "/api/shop/dashboard", "/api/shop/me", "/api/shop/products",
+                "/api/shop/inventory", "/api/shop/enquiries", "/api/shop/orders", "/api/shop/analytics", "/api/shop/settings")) {
+            assertEquals(200, get(path, approvedLogin.getToken()).statusCode(), path);
+        }
+        assertEquals("APPROVED", json.readTree(get("/api/shop/me", approvedLogin.getToken()).body()).path("verificationStatus").asText());
+        var declined = json.readTree(get("/api/admin/shops/" + rejectedId, admin.getToken()).body()).path("profile");
         assertEquals("REJECTED", declined.path("verificationStatus").asText());
         assertEquals("Dealer license requires correction", declined.path("verificationNotes").asText());
-        assertEquals("SHOP_OWNER", login(rejected.getEmail()).getRole());
+        assertShopLoginDenied(rejected, 403, "Your shop verification was rejected. Contact support for help.");
+        var notices = json.readTree(get("/api/shop/notifications", approvedLogin.getToken()).body()).path("items");
+        assertEquals(1, notices.size());
+        assertEquals("SHOP_VERIFICATION", notices.get(0).path("type").asText());
+        assertEquals("Your shop verification was approved.", notices.get(0).path("message").asText());
+    }
+
+    @Test
+    void rejectsPreviouslyIssuedTokensForUnverifiedAndDisabledShops() throws Exception {
+        var admin = login(createAccount(Role.ADMIN, true).getEmail());
+        var pending = userRepository.findByEmail(createShop("Legacy pending shop")).orElseThrow();
+        var missingProfile = createAccount(Role.SHOP_OWNER, true);
+        for (var owner : List.of(pending, missingProfile)) {
+            String token = Jwts.builder().subject(owner.getEmail())
+                    .claim("userId", owner.getId()).claim("role", owner.getRole().name())
+                    .claim("sessionVersion", owner.getSessionVersion()).expiration(Date.from(Instant.now().plusSeconds(180)))
+                    .signWith(Keys.hmacShaKeyFor(SIGNING_KEY)).compact();
+            assertEquals(401, get("/api/auth/session", token).statusCode());
+            assertEquals(401, get("/api/shop/dashboard", token).statusCode());
+            assertEquals(401, send("PUT", "/api/shop/me", token, Map.of()).statusCode());
+            if (owner == pending) {
+                assertEquals(200, send("PUT", "/api/admin/shops/" + owner.getId() + "/verify", admin.getToken(),
+                        Map.of("status", "REJECTED", "notes", "License could not be verified")).statusCode());
+                assertEquals(401, get("/api/auth/session", token).statusCode());
+                assertEquals(401, get("/api/shop/products", token).statusCode());
+            }
+        }
+        var approved = login(createApprovedShop("Disabled approved shop"));
+        assertEquals(200, send("PATCH", "/api/admin/shops/" + approved.getUserId() + "/status", admin.getToken(),
+                Map.of("enabled", false)).statusCode());
+        assertShopLoginDenied(approved.getEmail(), 401, "Your account is disabled");
+        assertEquals(401, get("/api/shop/dashboard", approved.getToken()).statusCode());
+    }
+
+    @Test
+    void serializesDuplicateShopApprovalsAndCreatesOneNotification() throws Exception {
+        var admin = login(createAccount(Role.ADMIN, true).getEmail());
+        String shop = createShop("Concurrent approval shop");
+        long id = userRepository.findByEmail(shop).orElseThrow().getId();
+        var approval = request("/api/admin/shops/" + id + "/verify")
+                .header("Authorization", "Bearer " + admin.getToken()).header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofString("{\"status\":\"APPROVED\"}")).build();
+        var first = client.sendAsync(approval, HttpResponse.BodyHandlers.discarding());
+        var second = client.sendAsync(approval, HttpResponse.BodyHandlers.discarding());
+        CompletableFuture.allOf(first, second).join();
+        assertEquals(List.of(200, 409), List.of(first.join().statusCode(), second.join().statusCode()).stream().sorted().toList());
+        assertEquals("APPROVED", shopStatus(id));
+        var items = json.readTree(get("/api/shop/notifications", login(shop).getToken()).body()).path("items");
+        assertEquals(1, items.size());
+        assertEquals("SHOP_VERIFICATION", items.get(0).path("type").asText());
     }
 
     @Test
     void managesCategoriesAndProductsWithRoleAndOwnerChecks() throws Exception {
         var admin = login(createAccount(Role.ADMIN, true).getEmail());
-        var shop = login(createShop("Catalog owner"));
-        var other = login(createShop("Other catalog owner"));
+        var shop = login(createApprovedShop("Catalog owner"));
+        var other = login(createApprovedShop("Other catalog owner"));
         var farmer = login(createFarmer());
         String categories = "/api/admin/categories";
         String categoryName = "Seeds " + UUID.randomUUID();
@@ -685,8 +766,8 @@ class BackendApplicationTests {
     @Test
     void keepsInventoryAndFarmerAvailabilityConsistentAndValidatesStock() throws Exception {
         var admin = login(createAccount(Role.ADMIN, true).getEmail());
-        var owner = login(createShop("Stock owner"));
-        var other = login(createShop("Other stock owner"));
+        var owner = login(createApprovedShop("Stock owner"));
+        var other = login(createApprovedShop("Other stock owner"));
         var farmer = login(createFarmer());
         var category = send("POST", "/api/admin/categories", admin.getToken(), Map.of("name", "Stock " + UUID.randomUUID()));
         assertEquals(201, category.statusCode());
@@ -725,7 +806,7 @@ class BackendApplicationTests {
         var admin = login(createAccount(Role.ADMIN, true).getEmail());
         var farmer = login(createFarmer());
         var other = login(createFarmer());
-        var shop = login(createShop("Requirement visibility test"));
+        var shop = login(createApprovedShop("Requirement visibility test"));
         long categoryId = newTransactionCategory(admin);
         String path = "/api/farmer/requirements";
         var payload = new java.util.HashMap<String, Object>(Map.of("product", "Cotton inputs", "categoryId", categoryId,
@@ -762,8 +843,8 @@ class BackendApplicationTests {
         var admin = login(createAccount(Role.ADMIN, true).getEmail());
         var farmer = login(createFarmer());
         var otherFarmer = login(createFarmer());
-        var shop = login(createShop("Enquiry owner"));
-        var otherShop = login(createShop("Other enquiry shop"));
+        var shop = login(createApprovedShop("Enquiry owner"));
+        var otherShop = login(createApprovedShop("Other enquiry shop"));
         long category = newTransactionCategory(admin);
         long productId = newTransactionProduct(shop, category, 6);
         String inbox = "/api/shop/enquiries";
@@ -830,8 +911,8 @@ class BackendApplicationTests {
         var admin = login(createAccount(Role.ADMIN, true).getEmail());
         var farmer = login(createFarmer());
         var otherFarmer = login(createFarmer());
-        var shop = login(createShop("Checkout owner"));
-        var otherShop = login(createShop("Other checkout shop"));
+        var shop = login(createApprovedShop("Checkout owner"));
+        var otherShop = login(createApprovedShop("Other checkout shop"));
         long category = newTransactionCategory(admin);
         long productId = newTransactionProduct(shop, category, 8);
         String path = "/api/farmer/orders";
@@ -912,8 +993,8 @@ class BackendApplicationTests {
         var before = json.readTree(get("/api/admin/dashboard", admin.getToken()).body());
         var farmer = login(createFarmer());
         var otherFarmer = login(createFarmer());
-        var shop = login(createShop("Dashboard owner"));
-        var otherShop = login(createShop("Empty dashboard owner"));
+        var shop = login(createApprovedShop("Dashboard owner"));
+        var otherShop = login(createApprovedShop("Empty dashboard owner"));
         var empty = json.readTree(get("/api/shop/dashboard", otherShop.getToken()).body());
         assertEquals(0, empty.path("inventory").path("products").asLong());
         assertEquals(0, empty.path("monthlySales").asDouble());
@@ -995,13 +1076,15 @@ class BackendApplicationTests {
         var admin = login(createAccount(Role.ADMIN, true).getEmail());
         var farmer = login(createFarmer());
         var otherFarmer = login(createFarmer());
-        var shop = login(createShop("Notification owner"));
-        var otherShop = login(createShop("Other notification owner"));
+        String email = createShop("Notification owner");
+        long ownerId = userRepository.findByEmail(email).orElseThrow().getId();
+        var otherShop = login(createApprovedShop("Other notification owner"));
         String shopInbox = "/api/shop/notifications";
         String farmerInbox = "/api/farmer/notifications";
-        String verify = "/api/admin/shops/" + shop.getUserId() + "/verify";
+        String verify = "/api/admin/shops/" + ownerId + "/verify";
         assertEquals(200, send("PUT", verify, admin.getToken(), Map.of("status", "APPROVED")).statusCode());
         assertEquals(409, send("PUT", verify, admin.getToken(), Map.of("status", "APPROVED")).statusCode());
+        var shop = login(email);
 
         var category = newTransactionCategory(admin);
         var item = send("POST", "/api/shop/products", shop.getToken(), catalogProduct(category, 6, LocalDate.now().plusDays(9)));
@@ -1051,7 +1134,7 @@ class BackendApplicationTests {
         var admin = login(createAccount(Role.ADMIN, true).getEmail());
         var farmer = login(createFarmer());
         var other = login(createFarmer());
-        var shop = login(createShop("Settings owner"));
+        var shop = login(createApprovedShop("Settings owner"));
         String farmerPath = "/api/farmer/settings";
         String shopPath = "/api/shop/settings";
         var defaults = json.readTree(get(farmerPath, farmer.getToken()).body());
@@ -1119,13 +1202,36 @@ class BackendApplicationTests {
 
     private String createShop(String shopName) throws Exception {
         String email = newEmail();
-        var request = new java.util.HashMap<String, Object>(Map.of(
+        assertEquals(201, post("/api/auth/shop/register", shopRegistration(email, shopName)).statusCode());
+        return email;
+    }
+
+    private String createApprovedShop(String shopName) throws Exception {
+        String email = createShop(shopName);
+        long userId = userRepository.findByEmail(email).orElseThrow().getId();
+        assertEquals(1, jdbc.update("update shop_profiles set verification_status = 'APPROVED' where user_id = ?", userId));
+        return email;
+    }
+
+    private String shopStatus(long userId) {
+        return jdbc.queryForObject("select verification_status from shop_profiles where user_id = ?", String.class, userId);
+    }
+
+    private void assertShopLoginDenied(String email, int status, String detail) throws Exception {
+        var denied = post("/api/auth/login", Map.of("email", email, "password", PASSWORD));
+        assertEquals(status, denied.statusCode());
+        var problem = json.readTree(denied.body());
+        assertEquals(detail, problem.path("detail").asText());
+        assertFalse(problem.has("token"));
+    }
+
+    private static Map<String, Object> shopRegistration(String email, String shopName) {
+        var request = new HashMap<String, Object>(Map.of(
                 "fullName", "Shop Owner", "email", email, "password", PASSWORD, "confirmPassword", PASSWORD,
                 "mobileNumber", "9876543210", "shopName", shopName, "shopAddress", "Test market",
                 "city", "Pune", "district", "Pune", "state", "Maharashtra"));
         request.put("dealerLicenseNumber", "TEST-" + UUID.randomUUID());
-        assertEquals(201, post("/api/auth/shop/register", request).statusCode());
-        return email;
+        return request;
     }
 
     private HttpResponse<String> send(String method, String path, String token, Map<String, ?> body) throws Exception {
